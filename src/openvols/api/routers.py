@@ -1,6 +1,5 @@
 import asyncio
 import typing
-from datetime import datetime
 
 import fastapi
 import pydantic
@@ -393,16 +392,9 @@ async def cancel_participant(participant_id: int, store: dependencies.StoreDepen
 # https://github.com/briancurtin/openvols/issues/66
 
 
-class CreateApiKey(pydantic.BaseModel):
-    """Request body to mint an API key for the logged-in user."""
-
-    name: str = pydantic.Field(min_length=1)
-    expires: datetime
-
-
 @app.post("/api/api-keys", response_model=openvols.models.IssuedApiKey, status_code=201)
 async def create_api_key(
-    api_key: CreateApiKey,
+    api_key: openvols.models.CreateApiKey,
     session: auth.SessionDependency,
     store: dependencies.StoreDependency,
 ):
@@ -413,22 +405,9 @@ async def create_api_key(
     return await store.api_keys.create(session.user_id, api_key.name, api_key.expires)
 
 
-class ListStoredApiKeys(pydantic.BaseModel):
-    api_keys: list[openvols.models.StoredApiKey] = []
-
-
-@app.get("/api/api-keys", response_model=ListStoredApiKeys)
+@app.get("/api/api-keys", response_model=openvols.models.ListStoredApiKeys)
 async def list_api_keys(session: auth.SessionDependency, store: dependencies.StoreDependency):
-    return ListStoredApiKeys(api_keys=await store.api_keys.list())
-
-
-class RotateApiKey(pydantic.BaseModel):
-    """
-    Request body to rotate an API key. `expires` is the old key's new expiry:
-    a window for clients to switch over, or now to cut it off at once.
-    """
-
-    expires: datetime
+    return openvols.models.ListStoredApiKeys(api_keys=await store.api_keys.list())
 
 
 @app.post(
@@ -438,7 +417,7 @@ class RotateApiKey(pydantic.BaseModel):
 )
 async def rotate_api_key(
     api_key_id: int,
-    rotation: RotateApiKey,
+    rotation: openvols.models.RotateApiKey,
     session: auth.SessionDependency,
     store: dependencies.StoreDependency,
 ):

@@ -366,3 +366,23 @@ class IssuedApiKey(StoredApiKey):
     """
 
     key: str
+
+
+class CreateApiKey(pydantic.BaseModel):
+    """Request body to mint an API key for the logged-in user."""
+
+    name: str = pydantic.Field(min_length=3)
+    expires: datetime
+
+
+class ListStoredApiKeys(pydantic.BaseModel):
+    api_keys: list[StoredApiKey] = []
+
+
+class RotateApiKey(pydantic.BaseModel):
+    """
+    Request body to rotate an API key. `expires` is the old key's new expiry:
+    a window for clients to switch over, or now to cut it off at once.
+    """
+
+    expires: datetime
