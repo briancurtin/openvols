@@ -2,9 +2,7 @@
 
 ## Overview
 
-The OpenVols system is a multi-tenant open source volunteer management platform
-that focuses on providing limited friction to prospective volunteers that want
-to participate in opportunities to serve their community.
+The OpenVols system is a multi-tenant open source volunteer management platform that focuses on providing limited friction to prospective volunteers that want to participate in opportunities to serve their community.
 
 ## Scope
 
@@ -81,9 +79,7 @@ C4Context
 
 **TODO**
 
-The UI will almost certainly use React. This is an area I know very little
-about outside of my work on https://frtrails.org/, so it's not something I'm
-coming into with as much thought as the backend.
+The UI will almost certainly use React. This is an area I know very little about outside of my work on https://frtrails.org/, so it's not something I'm coming into with as much thought as the backend.
 
 ### REST API
 
@@ -92,64 +88,34 @@ The REST API will be served by [FastAPI](https://fastapi.tiangolo.com/).
 A few high level ideas:
 * Authentication will be passwordless via "magic link" emails, or API keys.
 * Authorization is controlled via roles that authenticated users can assume.
-* Strict separation between REST layer and business logic. No code in the REST
-  layer that isn't about HTTP.
+* Strict separation between REST layer and business logic. No code in the REST layer that isn't about HTTP.
 * Use [Pydantic](https://pydantic.dev/docs/validation/latest/get-started/) models
-* Use [OpenTelemetry](https://opentelemetry.io/docs/languages/python/)
-  for metrics and tracing.
-  * Use [structlog](https://www.structlog.org/en/stable/index.html) with
-    [the OTel SDK](https://www.structlog.org/en/stable/frameworks.html#opentelemetry)
-    to correlate logs with traces.
+* Use [OpenTelemetry](https://opentelemetry.io/docs/languages/python/) for metrics and tracing.
+  * Use [structlog](https://www.structlog.org/en/stable/index.html) with [the OTel SDK](https://www.structlog.org/en/stable/frameworks.html#opentelemetry) to correlate logs with traces.
 
-Most APIs here are CRUD operations without much or any logic. Add a location,
-update a title, etc. One operations requires more logic: registration and the waitlist.
+Most APIs here are CRUD operations without much or any logic. Add a location, update a title, etc. One operations requires more logic: registration and the waitlist.
 
 #### Registration engine
 
-The main feature of this platform is transitioning interested volunteer users
-to registered participants. This will happen inside the core of the REST API.
+The main feature of this platform is transitioning interested volunteer users to registered participants. This will happen inside the core of the REST API.
 
-See [Registration.tla](../../specs/Registration.tla) and [Waitlist.tla](../../specs/Waitlist.tla)
-for TLA+ specifications of how the registration system is designed.
+See [Registration.tla](../../specs/Registration.tla) and [Waitlist.tla](../../specs/Waitlist.tla) for TLA+ specifications of how the registration system is designed.
 
 > A quick aside about the _why_...
 >
-> The likelihood of multiple concurrent registrations and approvals, especially
-> conflicting ones, is infinitesimally small for this platform. At the same time,
-> the stakes of getting things wrong, such as allowing an extra participant,
-> are pretty low in my experience.
+> The likelihood of multiple concurrent registrations and approvals, especially conflicting ones, is infinitesimally small for this platform. At the same time, the stakes of getting things wrong, such as allowing an extra participant, are pretty low in my experience.
 >
-> Keeping things simple and accepting those outcomes are normally a pretty good
-> tradeoff in a business sense for something as low risk as this. Managing
-> complexity is the name of the game, and adding to it unneccessarily can bring
-> a lot of pain. At the same time, I'm unemployed as I'm writing this,
-> I want to replace a similar system I built as a one-off (https://frtrails.org),
-> and I want to learn a few things with this project. Making this more robust
-> than it needs to be is a tradeoff that'll benefit myself and the users
-> at some point. Plus, it's a fun side-project after all :)
+> Keeping things simple and accepting those outcomes are normally a pretty good tradeoff in a business sense for something as low risk as this. Managing complexity is the name of the game, and adding to it unneccessarily can bring a lot of pain. At the same time, I'm unemployed as I'm writing this, I want to replace a similar system I built as a one-off (https://frtrails.org), and I want to learn a few things with this project. Making this more robust than it needs to be is a tradeoff that'll benefit myself and the users at some point. Plus, it's a fun side-project after all :)
 
-In plain English, we'll be using one database table and identifying users as
-**approved** or **waitlisted** in code based on their `approved` value. It's roughly
-how any other waitlist works—just being explicit up front to ensure people and tools
-are on the same page.
+In plain English, we'll be using one database table and identifying users as **approved** or **waitlisted** in code based on their `approved` value. It's roughly how any other waitlist works—just being explicit up front to ensure people and tools are on the same page.
 * When a user registers their participation and `capacity > 0`, they are `approved = true`
-* When a user registers their participation and `capacity == 0`, they are `approved = false`,
-  aka waitlisted.
-* When the capacity of the opportunity rises above the count of `approved = true` participants,
-  participants can be added if the count is less or equal to the new open capacity.
-  This may happen due to a user canceling their participation, or by updating
-  the event's capacity. Both must trigger evaluation of the wait list.
+* When a user registers their participation and `capacity == 0`, they are `approved = false`, aka waitlisted.
+* When the capacity of the opportunity rises above the count of `approved = true` participants, participants can be added if the count is less or equal to the new open capacity. This may happen due to a user canceling their participation, or by updating the event's capacity. Both must trigger evaluation of the wait list.
 * It must be impossible to have `capacity < 0`
 
 ### Notifications
 
-The notification system is a periodic service that finds scheduled
-notifications to be sent to participants, such as email reminders for an
-upcoming opportunity. The service doesn't need to be running at all times
-because reminders don't need to be sent at all times, so a `cron` inspired
-design is sufficient. This way deployment can happen via something like
-[AWS EventBridge + Lambda](https://docs.aws.amazon.com/lambda/latest/dg/with-eventbridge-scheduler.html),
-or our likely choice of Fly.io [Cron Manager](https://fly.io/docs/blueprints/task-scheduling/).
+The notification system is a periodic service that finds scheduled notifications to be sent to participants, such as email reminders for an upcoming opportunity. The service doesn't need to be running at all times because reminders don't need to be sent at all times, so a `cron` inspired design is sufficient. This way deployment can happen via something like [AWS EventBridge + Lambda](https://docs.aws.amazon.com/lambda/latest/dg/with-eventbridge-scheduler.html), or our likely choice of Fly.io [Cron Manager](https://fly.io/docs/blueprints/task-scheduling/).
 
 ## Data model
 
@@ -157,29 +123,19 @@ See [openvols.models](../../src/openvols/models.py) for Pydantic-based models.
 
 ### Type boundaries
 
-The application tier, built in Python and consisting of the REST API and Notification systems,
-communicates bidirectionally with the presentation and data tiers, via layers in the system.
+The application tier, built in Python and consisting of the REST API and Notification systems, communicates bidirectionally with the presentation and data tiers, via layers in the system.
 
 #### Between Python and JSON
 
-The API layer speaks JSON to and from the UI, and does so neatly via the Pydantic models
-used throughout the application tier. Nearly all strings are defined as `Field(min_length=n)`,
-which don't support incoming `null`. If the UI or direct API access sends `null`, those will
-be rejected during validation in the API layer.
+The API layer speaks JSON to and from the UI, and does so neatly via the Pydantic models used throughout the application tier. Nearly all strings are defined as `Field(min_length=n)`, which don't support incoming `null`. If the UI or direct API access sends `null`, those will be rejected during validation in the API layer.
 
-Currently only `phone` fields will accept `null` as an input because it has a default `None`.
-All other `str` fields in models need to be either omitted or given `""` in the JSON input
-when constructing the model.
+Currently only `phone` fields will accept `null` as an input because it has a default `None`. All other `str` fields in models need to be either omitted or given `""` in the JSON input when constructing the model.
 
 #### Between Python and Postgres
 
-The data layer handles all Postgres related functionality—connection pool, transactions,
-and queries, along with serialization and deserialization between Postgres and Python types.
-A lot of this is handled automatically by `asyncpg`'s
-[type conversion](https://magicstack.github.io/asyncpg/current/usage.html#type-conversion).
+The data layer handles all Postgres related functionality—connection pool, transactions, and queries, along with serialization and deserialization between Postgres and Python types. A lot of this is handled automatically by `asyncpg`'s [type conversion](https://magicstack.github.io/asyncpg/current/usage.html#type-conversion).
 
-What that conversion does is a 1:1 mapping to the column type, which is not always what we want.
-In order to hold invariants within the Python code, we need a few translations.
+What that conversion does is a 1:1 mapping to the column type, which is not always what we want. In order to hold invariants within the Python code, we need a few translations.
 
 | From Python | To Postgres column | Back to Python |
 |-------------|--------------------|----------------|
@@ -187,33 +143,23 @@ In order to hold invariants within the Python code, we need a few translations.
 | `"hey"`     | `TEXT` (nullable)  | `"hey"`        |
 | `""`        | `TEXT` (nullable)  | `""`           |
 
-We don't want `None` coming back from nullable columns, except in one case: Phone Numbers.
-In data model there are places we use a Pydantic type called `USPhoneNumbers` that
-is optionally `None`. Except for that case, strings should roundtrip through the data tier.
+We don't want `None` coming back from nullable columns, except in one case: Phone Numbers. In data model there are places we use a Pydantic type called `USPhoneNumbers` that is optionally `None`. Except for that case, strings should roundtrip through the data tier.
 
-A little about why: Storage-wise, a nullable column takes 1 bit of the already allocated
-null bitmap on a row, so it's basically free (to a point). Storing `""` is at least 1 byte.
-There are also impacts from the query analyzer in how it handles these columns when they're
-used in conditionals.
+A little about why: Storage-wise, a nullable column takes 1 bit of the already allocated null bitmap on a row, so it's basically free (to a point). Storing `""` is at least 1 byte. There are also impacts from the query analyzer in how it handles these columns when they're used in conditionals.
 
 ## REST API
 
 ### Versioning
 
-API versioning is handled through the `X-OpenVols-API-Version` header,
-which defaults to the latest if not set. The versioning scheme is date-based,
-using `YYYY-MM-DD` format, such as `2026-08-17`.
+API versioning is handled through the `X-OpenVols-API-Version` header, which defaults to the latest if not set. The versioning scheme is date-based, using `YYYY-MM-DD` format, such as `2026-08-17`.
 
 ### Spec
 
-See [OpenAPI Spec](../openapi.json) for the full specification. This is available
-from a running instance at the `/docs` route.
+See [OpenAPI Spec](../openapi.json) for the full specification. This is available from a running instance at the `/docs` route.
 
 ### Authentication and authorizatio
 
-Most APIs in this service have some authentication needs, save for some `GET`s
-and a few `POST`s. All authenticated APIs need some authorization role,
-with the default role being the lowest access, `user`.
+Most APIs in this service have some authentication needs, save for some `GET`s and a few `POST`s. All authenticated APIs need some authorization role, with the default role being the lowest access, `user`.
 
 Unauthenticated:
   - POST /api/auth/login
@@ -296,76 +242,47 @@ Authenticated:
 
 #### Cookie sessions
 
-Authenticated requests carry a session in the `ov_session` cookie, set by
-`GET /api/auth/validate`. Sessions are server-side rows in Postgres: the
-cookie holds an opaque random token, and the database stores only its
-SHA-256 hash, so a database leak hands out no live sessions. A session
+Authenticated requests carry a session in the `ov_session` cookie, set by `GET /api/auth/validate`. Sessions are server-side rows in Postgres: the cookie holds an opaque random token, and the database stores only its SHA-256 hash, so a database leak hands out no live sessions. A session
 lives for 14 days from issuance.
 
-The cookie is `HttpOnly` (never readable from JS -- credential handling
-stays out of the frontend's hands), `SameSite=Lax` (a magic-link click is a
-top-level GET navigation from an email client, and the session has to
-survive it -- `Strict` would not), and `Secure` by default. Local
-development over plain http can relax the last flag with
-`OPENVOLS_API_COOKIE_SECURE=false`.
+The cookie is `HttpOnly` (never readable from JS -- credential handling stays out of the frontend's hands), `SameSite=Lax` (a magic-link click is a top-level GET navigation from an email client, and the session has to survive it -- `Strict` would not), and `Secure` by default. Local development over plain http can relax the last flag with `OPENVOLS_API_COOKIE_SECURE=false`.
 
 ## Notifications
 
-Notifications for OpenVols are primarily handled through email, with optional
-reminders sent via SMS for participants of upcoming opportunities.
+Notifications for OpenVols are primarily handled through email, with optional reminders sent via SMS for participants of upcoming opportunities.
 
 ### Email
 
 #### Magic link flow with a JWT
-This API should serve a dual purpose of causing email to be sent from one
-of two different email templates based on context. From an explicit sign-in
-context, the email should be about signing in. From an email validation context,
-such as a user registering for the first time for an opportunity, the email
-should be about validating their email address. In both cases, the API returns
-an auth cookie to log the user in.
+This API should serve a dual purpose of causing email to be sent from one of two different email templates based on context. From an explicit sign-in context, the email should be about signing in. From an email validation context, such as a user registering for the first time for an opportunity, the email should be about validating their email address. In both cases, the API returns an auth cookie to log the user in.
 
 #### Opportunity registration confirmation, including waitlisted users
 
-Users should receive an email after signing up for an opportunity, with conditional
-wording depending on whether or not they are approved. The email should include
-the details of the opporunity, along with a calendar invite in ICS format
-as an attachment of type `text/calendar` for email clients to render.
+Users should receive an email after signing up for an opportunity, with conditional wording depending on whether or not they are approved. The email should include the details of the opporunity, along with a calendar invite in ICS format as an attachment of type `text/calendar` for email clients to render.
 
 #### Opportunity waitlist promotion
 
-When a user gets switched from `approved=false` to `approved=true` through
-any of the update, cancel, approve APIs, they should get an email notifying
-that they are now off the waitlist and fully registered.
+When a user gets switched from `approved=false` to `approved=true` through any of the update, cancel, approve APIs, they should get an email notifying that they are now off the waitlist and fully registered.
 
 #### Opportunity reminder
 
-A reminder of an upcoming opportunity should be sent to all approved registrants.
-This will be scheduled by the notification service to be sent 48 hours in advance.
+A reminder of an upcoming opportunity should be sent to all approved registrants. This will be scheduled by the notification service to be sent 48 hours in advance.
 
 #### Opportunity cancellation
 
 ### SMS
 
 #### Opportunity reminder
-A reminder of an upcoming opportunity should be sent to all approved registrants
-that have provided a phone number and opted in to receiving SMS notifications.
-This will be scheduled by the notification service to be sent 48 hours in advance.
+A reminder of an upcoming opportunity should be sent to all approved registrants that have provided a phone number and opted in to receiving SMS notifications. This will be scheduled by the notification service to be sent 48 hours in advance.
 
 ## Observability
 
-OpenTelemetry, or OTel, will be used to observe the systems within OpenVols.
-All routes should use OTel to track metrics and traces, to be collected by
-an OTel Collector, and ingested by some metrics service. For the platform,
-no specific metrics service is defined, so deployers can choose.
+OpenTelemetry, or OTel, will be used to observe the systems within OpenVols. All routes should use OTel to track metrics and traces, to be collected by an OTel Collector, and ingested by some metrics service. For the platform, no specific metrics service is defined, so deployers can choose.
 
 Deployments will then decide how to ingest the metrics, such as tracking SLOs.
 
 ## Testing
 
-The backend systems should be sufficiently tested using `pytest` and any helpful
-fixtures to enable unit and integration testing. FastAPI, for example, provides
-its own fixtures that enable easier testing of the HTTP layer. Testing in
-the data layer of the Postgres integration will require some running Postgres
-instance, likely via Docker Compose. TBD.
+The backend systems should be sufficiently tested using `pytest` and any helpful fixtures to enable unit and integration testing. FastAPI, for example, provides its own fixtures that enable easier testing of the HTTP layer. Testing in the data layer of the Postgres integration will require some running Postgres instance, likely via Docker Compose. TBD.
 
 Front testing: TBD
