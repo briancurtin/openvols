@@ -28,6 +28,7 @@ _TABLES = (
     "opportunity_agreements",
     "participants",
     "sessions",
+    "api_keys",
 )
 
 

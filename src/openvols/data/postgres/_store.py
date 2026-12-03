@@ -790,6 +790,63 @@ class _SessionRepository:
         )
 
 
+class _ApiKeyRepository:
+    """API keys keyed by key hash; expiry is enforced in the WHERE clause."""
+
+    _COLUMNS = "id, created, updated, user_id, name, prefix, expires"
+
+    def __init__(self, store: PostgresStore):
+        self._store = store
+
+    async def create(self, user_id: int, name: str, expires: datetime) -> models.IssuedApiKey:
+        _store._check_api_key_expiry(expires)
+        await self._store.users.get(user_id)
+
+        key = _tokens.generate_api_key()
+        row = await self._store.pool.fetchrow(
+            f"""INSERT INTO api_keys (user_id, name, prefix, key_hash, expires)
+               VALUES ($1, $2, $3, $4, $5)
+               RETURNING {self._COLUMNS};
+            """,
+            user_id,
+            name,
+            key[: _tokens.API_KEY_PREFIX_LENGTH],
+            _tokens.hashed(key),
+            expires,
+        )
+
+        assert row is not None
+
+        return models.IssuedApiKey(key=key, **dict(row))
+
+    async def get(self, key: str) -> models.StoredApiKey:
+        row = await self._store.pool.fetchrow(
+            f"""SELECT {self._COLUMNS}
+               FROM api_keys
+               WHERE key_hash = $1 AND expires > NOW();
+            """,
+            _tokens.hashed(key),
+        )
+
+        if row is None:
+            raise data.InvalidApiKeyError
+
+        return models.StoredApiKey(**dict(row))
+
+    async def list(self) -> builtins.list[models.StoredApiKey]:
+        rows = await self._store.pool.fetch(f"SELECT {self._COLUMNS} FROM api_keys ORDER BY id;")
+
+        return [models.StoredApiKey(**dict(row)) for row in rows]
+
+    async def delete(self, id: int) -> None:
+        deleted = await self._store.pool.fetchval(
+            "DELETE FROM api_keys WHERE id = $1 RETURNING id;", id
+        )
+
+        if deleted is None:
+            raise data.NotFoundError("StoredApiKey", id)
+
+
 class _HealthRepository:
     """Implements a health check on Postgres connectivity"""
 
@@ -821,6 +878,7 @@ class PostgresStore:
             self, self.participants
         )
         self.sessions: data.SessionRepository = _SessionRepository(self)
+        self.api_keys: data.ApiKeyRepository = _ApiKeyRepository(self)
 
     @property
     def pool(self) -> asyncpg.Pool:

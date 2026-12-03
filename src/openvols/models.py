@@ -335,3 +335,34 @@ class IssuedSession(StoredSession):
     """
 
     token: str
+
+
+class ApiKey(pydantic.BaseModel):
+    """A long-lived credential belonging to a User, for non-browser clients."""
+
+    user_id: int
+    name: str = pydantic.Field(min_length=3)
+    expires: datetime
+
+
+class StoredApiKey(StoredModel, ApiKey):
+    """
+    An ApiKey in the data layer.
+
+    `prefix` is the first few characters of the key, enough for a person to
+    tell their keys apart without the store ever holding the secret.
+    """
+
+    prefix: str
+
+
+class IssuedApiKey(StoredApiKey):
+    """
+    A freshly created ApiKey, carrying the one-time plaintext key.
+
+    The key exists in this shape and nowhere else: the store keeps only its
+    hash, so this is the single opportunity to hand it to the caller. Reading
+    a key back returns StoredApiKey.
+    """
+
+    key: str

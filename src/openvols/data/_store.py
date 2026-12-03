@@ -13,19 +13,23 @@ satisfies Store without inheriting from anything defined here.
 
 import builtins
 import typing
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pydantic_settings
 
 from openvols import models
 
 __all__ = (
+    "API_KEY_MAX_LIFETIME",
     "SESSION_LIFETIME",
     "AgreementRepository",
+    "ApiKeyRepository",
     "ConflictError",
     "DataError",
     "DataSettings",
     "HealthRepository",
+    "InvalidApiKeyError",
+    "InvalidExpirationError",
     "InvalidSessionError",
     "LocationRepository",
     "NotFoundError",
@@ -67,6 +71,19 @@ class InvalidSessionError(DataError):
     404, and deliberately carries no token in its message so a bad token never
     reaches a log line.
     """
+
+
+class InvalidApiKeyError(DataError):
+    """
+    The key doesn't identify a live API key -- unknown, expired, or revoked.
+
+    Like InvalidSessionError: the API layer answers 401, and the message never
+    carries the key.
+    """
+
+
+class InvalidExpirationError(DataError):
+    """A requested expiration is in the past, or further out than allowed."""
 
 
 # ---- Configuration -------------------------------------------------------------
@@ -175,6 +192,43 @@ class SessionRepository(typing.Protocol):
     async def delete(self, token: str) -> None: ...
 
 
+API_KEY_MAX_LIFETIME = timedelta(days=365)
+
+
+def _check_api_key_expiry(expires: datetime) -> None:
+    """
+    Every key must expire, and within API_KEY_MAX_LIFETIME, so a forgotten
+    key can't stay live indefinitely. Shared by every backend's create().
+    """
+    now = datetime.now(UTC)
+
+    if expires <= now:
+        raise InvalidExpirationError("expires must be in the future")
+
+    if expires > now + API_KEY_MAX_LIFETIME:
+        raise InvalidExpirationError(f"expires must be within {API_KEY_MAX_LIFETIME.days} days")
+
+
+class ApiKeyRepository(typing.Protocol):
+    """
+    API keys are looked up by their plaintext key when authenticating, and by
+    id when managing them. As with sessions, the store owns generation and
+    hashing, and only the hash is ever stored.
+
+    create() raises InvalidExpirationError for an expiry outside
+    (now, now + API_KEY_MAX_LIFETIME], and NotFoundError for an unknown user.
+    get() raises InvalidApiKeyError for anything but a live key.
+    """
+
+    async def create(self, user_id: int, name: str, expires: datetime) -> models.IssuedApiKey: ...
+
+    async def get(self, key: str) -> models.StoredApiKey: ...
+
+    async def list(self) -> builtins.list[models.StoredApiKey]: ...
+
+    async def delete(self, id: int) -> None: ...
+
+
 class HealthRepository(typing.Protocol):
     """Allow a Store to report its health, e.g. database connectivity."""
 
@@ -196,6 +250,7 @@ class Store(typing.Protocol):
     opportunities: OpportunityRepository
     participants: ParticipantRepository
     sessions: SessionRepository
+    api_keys: ApiKeyRepository
 
     async def __aenter__(self) -> typing.Self: ...
     async def __aexit__(self, *exc: object) -> None: ...
