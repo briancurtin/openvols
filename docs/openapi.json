@@ -150,180 +150,6 @@
         }
       }
     },
-    "/api/organizations": {
-      "post": {
-        "summary": "Create Organization",
-        "operationId": "create_organization_api_organizations_post",
-        "parameters": [
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Organization"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoredOrganization"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "summary": "List Organizations",
-        "operationId": "list_organizations_api_organizations_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListStoredOrganizations"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/organizations/{organization_id}": {
-      "get": {
-        "summary": "Get Organization",
-        "operationId": "get_organization_api_organizations__organization_id__get",
-        "parameters": [
-          {
-            "name": "organization_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Organization Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoredOrganization"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "summary": "Update Organization",
-        "operationId": "update_organization_api_organizations__organization_id__patch",
-        "parameters": [
-          {
-            "name": "organization_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Organization Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Organization"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoredOrganization"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/users": {
       "post": {
         "summary": "Create User",
@@ -1591,10 +1417,6 @@
     "schemas": {
       "Agreement": {
         "properties": {
-          "organization_id": {
-            "type": "integer",
-            "title": "Organization Id"
-          },
           "title": {
             "type": "string",
             "maxLength": 80,
@@ -1628,7 +1450,6 @@
         },
         "type": "object",
         "required": [
-          "organization_id",
           "title",
           "description",
           "content",
@@ -1637,7 +1458,7 @@
           "cadence"
         ],
         "title": "Agreement",
-        "description": "An Agreement is a document that a User must accept in order to participate in an Opportunity.\n\nAgreements are immutable, and the Organization is responsibile for its content.\nAn Agreement considered valid from the `valid` date until set at its creation until\nit's marked as `invalid` by an Organization admin.\n\nInstead of editing an Agreement, invalidate it and create a new one. This ensures no agreements\nare modified after a user has accepted them, preserving history of the state at acceptance."
+        "description": "An Agreement is a document that a User must accept in order to participate in an Opportunity.\n\nAgreements are immutable, and the organization is responsibile for its content.\nAn Agreement considered valid from the `valid` date until set at its creation until\nit's marked as `invalid` by an admin.\n\nInstead of editing an Agreement, invalidate it and create a new one. This ensures no agreements\nare modified after a user has accepted them, preserving history of the state at acceptance."
       },
       "AgreementCadence": {
         "type": "string",
@@ -1726,21 +1547,6 @@
         "type": "object",
         "title": "ListStoredOpportunities"
       },
-      "ListStoredOrganizations": {
-        "properties": {
-          "organizations": {
-            "items": {
-              "$ref": "#/components/schemas/StoredOrganization"
-            },
-            "type": "array",
-            "title": "Organizations",
-            "default": []
-          }
-        },
-        "type": "object",
-        "title": "ListStoredOrganizations",
-        "description": "Return a list of Organizations, under the 'organizations' key"
-      },
       "ListStoredParticipants": {
         "properties": {
           "participants": {
@@ -1785,10 +1591,6 @@
       },
       "Location": {
         "properties": {
-          "organization_id": {
-            "type": "integer",
-            "title": "Organization Id"
-          },
           "name": {
             "type": "string",
             "minLength": 4,
@@ -1825,7 +1627,6 @@
         },
         "type": "object",
         "required": [
-          "organization_id",
           "name",
           "address",
           "city",
@@ -1938,73 +1739,7 @@
           "auto_approve_waiters"
         ],
         "title": "Opportunity",
-        "description": "An Opportunity is an event at a location at a set time that users can participate in.\n\n* `title` is a quick name of the opportunity, which shows up on a list of opportunities\n* `description` is a longer explanation of the opportunity\n* `start` and `end` are the times the opportunity is open for participation\n* `location_id` is the place where the opportunity takes place\n* `public` indicates whether the opportunity is visible to all users or only to those\n  with a link\n* `cancelled` indicates whether the opportunity has been cancelled and is no longer available\n  for participation\n* `completed` indicates whether the opportunity's date has passed and the event took place\n* `contact_id` is the user who is responsible for the opportunity and can be contacted\n  for questions\n* `capacity` is the maximum number of participants allowed for the opportunity.\n  Users that register for the opportunity will be added as participants but with\n  `approved=False` unless and until an Organization manager approves them.\n* `auto_approve_registrants` indicates whether users that register for the opportunity\n  are automatically approved as participants when there is sufficient capacity,\n  or if they require approval by an Organization manager.\n* `auto_approve_waiters` indicates whether users that are not approved as participants\n  can be automatically promoted upon cancellation of another participant or expansion of\n  the opportunity's capacity, or if they require approval by an Organization manager.\n* `agreement_ids` are the agreements that users must accept in order to participate\n  in the opportunity. Each agreement specifies its own acceptance cadence."
-      },
-      "Organization": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 3,
-            "title": "Name"
-          },
-          "description": {
-            "type": "string",
-            "minLength": 20,
-            "title": "Description"
-          },
-          "website": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Website"
-          },
-          "contact": {
-            "type": "string",
-            "format": "email",
-            "title": "Contact"
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "title": "Email"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "phone"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
-          "private_allowed": {
-            "type": "boolean",
-            "title": "Private Allowed"
-          },
-          "approved": {
-            "type": "boolean",
-            "title": "Approved"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "description",
-          "contact",
-          "email",
-          "private_allowed",
-          "approved"
-        ],
-        "title": "Organization",
-        "description": "An organization to create. Requires approval."
+        "description": "An Opportunity is an event at a location at a set time that users can participate in.\n\n* `title` is a quick name of the opportunity, which shows up on a list of opportunities\n* `description` is a longer explanation of the opportunity\n* `start` and `end` are the times the opportunity is open for participation\n* `location_id` is the place where the opportunity takes place\n* `public` indicates whether the opportunity is visible to all users or only to those\n  with a link\n* `cancelled` indicates whether the opportunity has been cancelled and is no longer available\n  for participation\n* `completed` indicates whether the opportunity's date has passed and the event took place\n* `contact_id` is the user who is responsible for the opportunity and can be contacted\n  for questions\n* `capacity` is the maximum number of participants allowed for the opportunity.\n  Users that register for the opportunity will be added as participants but with\n  `approved=False` unless and until a manager approves them.\n* `auto_approve_registrants` indicates whether users that register for the opportunity\n  are automatically approved as participants when there is sufficient capacity,\n  or if they require approval by a manager.\n* `auto_approve_waiters` indicates whether users that are not approved as participants\n  can be automatically promoted upon cancellation of another participant or expansion of\n  the opportunity's capacity, or if they require approval by a manager.\n* `agreement_ids` are the agreements that users must accept in order to participate\n  in the opportunity. Each agreement specifies its own acceptance cadence."
       },
       "Participant": {
         "properties": {
@@ -2038,7 +1773,7 @@
           "attended"
         ],
         "title": "Participant",
-        "description": "A Participant is a User who has registered for an Opportunity.\n\n* `approved` participants were either auto-approved by the registration engine,\n  or were manually approved by an Organization manager.\n* `cancelled` is generally set by the user, changing their intent to participate.\n  Updates to `cancelled` trigger registration to see if any approved=false users\n  should be approved to fill the opportunity's capacity.\n* `attended` tracks whether or not the participant actually attended the opportunity."
+        "description": "A Participant is a User who has registered for an Opportunity.\n\n* `approved` participants were either auto-approved by the registration engine,\n  or were manually approved by a manager.\n* `cancelled` is generally set by the user, changing their intent to participate.\n  Updates to `cancelled` trigger registration to see if any approved=false users\n  should be approved to fill the opportunity's capacity.\n* `attended` tracks whether or not the participant actually attended the opportunity."
       },
       "RegisterParticipant": {
         "properties": {
@@ -2061,10 +1796,6 @@
       },
       "Role": {
         "properties": {
-          "organization_id": {
-            "type": "integer",
-            "title": "Organization Id"
-          },
           "user_id": {
             "type": "integer",
             "title": "User Id"
@@ -2075,12 +1806,11 @@
         },
         "type": "object",
         "required": [
-          "organization_id",
           "user_id",
           "type"
         ],
         "title": "Role",
-        "description": "A User may have a role for a given Organization\n\nUsers default to having no role and can assume elevated permissions within an Organization\nif a role is granted for one.\n\n* Super Admins have access to the entire platform\n* Admins have access to all data for an Organization and can elevate users to managers,\n  and manage the Organization and its Opportunities and their related objects.\n* Managers can manage Opportunities and Participants."
+        "description": "A User may have a role that provides extra access\n\nUsers default to having no role and can assume elevated permissions\nif a role is granted for one.\n\n* Super Admins have access to the entire platform\n* Admins have access to all data and can elevate users to managers,\n  and manage Opportunities and their related objects.\n* Managers can manage Opportunities and Participants."
       },
       "RoleType": {
         "type": "integer",
@@ -2091,14 +1821,10 @@
           99
         ],
         "title": "RoleType",
-        "description": "A RoleType is a the level permission granted to a User for an Organization."
+        "description": "A RoleType is a the level permission granted to a User"
       },
       "StoredAgreement": {
         "properties": {
-          "organization_id": {
-            "type": "integer",
-            "title": "Organization Id"
-          },
           "title": {
             "type": "string",
             "maxLength": 80,
@@ -2160,7 +1886,6 @@
         },
         "type": "object",
         "required": [
-          "organization_id",
           "title",
           "description",
           "content",
@@ -2174,10 +1899,6 @@
       },
       "StoredLocation": {
         "properties": {
-          "organization_id": {
-            "type": "integer",
-            "title": "Organization Id"
-          },
           "name": {
             "type": "string",
             "minLength": 4,
@@ -2242,7 +1963,6 @@
         },
         "type": "object",
         "required": [
-          "organization_id",
           "name",
           "address",
           "city",
@@ -2374,101 +2094,6 @@
         "title": "StoredOpportunity",
         "description": "An Opportunity in the data layer"
       },
-      "StoredOrganization": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 3,
-            "title": "Name"
-          },
-          "description": {
-            "type": "string",
-            "minLength": 20,
-            "title": "Description"
-          },
-          "website": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Website"
-          },
-          "contact": {
-            "type": "string",
-            "format": "email",
-            "title": "Contact"
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "title": "Email"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "phone"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
-          },
-          "private_allowed": {
-            "type": "boolean",
-            "title": "Private Allowed"
-          },
-          "approved": {
-            "type": "boolean",
-            "title": "Approved"
-          },
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          },
-          "created": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created"
-          },
-          "updated": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "description",
-          "contact",
-          "email",
-          "private_allowed",
-          "approved",
-          "id"
-        ],
-        "title": "StoredOrganization",
-        "description": "An Organization in the data layer"
-      },
       "StoredParticipant": {
         "properties": {
           "user_id": {
@@ -2534,10 +2159,6 @@
       },
       "StoredRole": {
         "properties": {
-          "organization_id": {
-            "type": "integer",
-            "title": "Organization Id"
-          },
           "user_id": {
             "type": "integer",
             "title": "User Id"
@@ -2576,7 +2197,6 @@
         },
         "type": "object",
         "required": [
-          "organization_id",
           "user_id",
           "type",
           "id"
@@ -2709,7 +2329,7 @@
           "phone_reminders"
         ],
         "title": "User",
-        "description": "A User is a person with an email address who participates in Opportunities\n\nUsers by default have no role, and one can be assumed if the role is granted\non a per-organization basis. For example, a user may be a volunteer for one\norganization and a manager for another."
+        "description": "A User is a person with an email address who participates in Opportunities\n\nUsers by default have no role, and one can be assumed if the role is granted."
       },
       "ValidationError": {
         "properties": {

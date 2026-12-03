@@ -30,7 +30,6 @@ __all__ = (
     "LocationRepository",
     "NotFoundError",
     "OpportunityRepository",
-    "OrganizationRepository",
     "ParticipantRepository",
     "Repository",
     "RoleRepository",
@@ -98,12 +97,6 @@ class Repository[StoredT, InputT](typing.Protocol):
     async def list(self) -> builtins.list[StoredT]: ...
     async def update(self, id: int, item: InputT) -> StoredT: ...
     async def delete(self, id: int) -> None: ...
-
-
-class OrganizationRepository(
-    Repository[models.StoredOrganization, models.Organization], typing.Protocol
-):
-    pass
 
 
 class UserRepository(Repository[models.StoredUser, models.User], typing.Protocol):
@@ -196,7 +189,6 @@ class Store(typing.Protocol):
     """
 
     health: HealthRepository
-    organizations: OrganizationRepository
     users: UserRepository
     roles: RoleRepository
     locations: LocationRepository

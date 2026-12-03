@@ -14,28 +14,14 @@ from openvols.data import ConflictError, InvalidSessionError, NotFoundError
 from openvols.data.postgres import PostgresStore
 
 
-def _agreement(organization_id: int) -> models.Agreement:
+def _agreement() -> models.Agreement:
     return models.Agreement(
-        organization_id=organization_id,
         title="Volunteer Waiver",
         description="Standard liability waiver",
         content="By participating in this opportunity you agree to the terms outlined here.",
         valid=datetime(2026, 1, 1, tzinfo=UTC),
         invalid=datetime(2027, 1, 1, tzinfo=UTC),
         cadence=models.AgreementCadence.PER_OPPORTUNITY,
-    )
-
-
-def _organization() -> models.Organization:
-    return models.Organization(
-        name="Example Organization",
-        description="A volunteer organization",
-        website="https://example.org",
-        contact="jane@example.org",
-        email="contact@example.org",
-        phone="+12025550182",
-        private_allowed=False,
-        approved=True,
     )
 
 
@@ -50,9 +36,8 @@ def _user(email: str) -> models.User:
     )
 
 
-def _location(organization_id: int) -> models.Location:
+def _location() -> models.Location:
     return models.Location(
-        organization_id=organization_id,
         name="Community Center",
         address="123 Main St",
         city="Springfield",
@@ -85,52 +70,11 @@ def _opportunity(location_id: int, contact_id: int, capacity: int) -> models.Opp
 
 
 async def _make_opportunity(store, capacity: int) -> models.StoredOpportunity:
-    """Set up the organization/location/contact an opportunity needs, and create it."""
-    organization = await store.organizations.create(_organization())
-    location = await store.locations.create(_location(organization.id))
-    contact = await store.users.create(_user(f"contact-{organization.id}@example.org"))
+    """Set up the location/contact an opportunity needs, and create it."""
+    location = await store.locations.create(_location())
+    contact = await store.users.create(_user("contact@example.org"))
 
     return await store.opportunities.create(_opportunity(location.id, contact.id, capacity))
-
-
-# ---- Plain CRUD --------------------------------------------------------------
-
-
-async def test_organization_crud_lifecycle(store):
-    created = await store.organizations.create(_organization())
-    assert created.id
-
-    fetched = await store.organizations.get(created.id)
-    assert fetched.id == created.id
-    assert fetched.name == created.name
-
-    updated = await store.organizations.update(
-        created.id,
-        models.Organization(**{**_organization().model_dump(), "name": "Renamed Organization"}),
-    )
-    assert updated.id == created.id
-    assert updated.name == "Renamed Organization"
-
-    assert [o.id for o in await store.organizations.list()] == [created.id]
-
-    await store.organizations.delete(created.id)
-    with pytest.raises(NotFoundError):
-        await store.organizations.get(created.id)
-
-
-async def test_get_missing_raises_not_found(store):
-    with pytest.raises(NotFoundError):
-        await store.organizations.get(-123)
-
-
-async def test_delete_missing_raises_not_found(store):
-    with pytest.raises(NotFoundError):
-        await store.organizations.delete(-456)
-
-
-async def test_location_rejects_dangling_organization_id(store):
-    with pytest.raises(NotFoundError):
-        await store.locations.create(_location(-789))
 
 
 # ---- Registration engine ------------------------------------------------------
@@ -224,16 +168,6 @@ async def test_cancel_is_idempotent(store):
 
 
 # ---- Empty string / NULL round-tripping (issue #15) --------------------------
-
-
-async def test_organization_phone_optional(store):
-    without_phone = _organization()
-    without_phone.phone = None
-    organization = await store.organizations.create(without_phone)
-    assert organization.phone is None
-
-    fetched = await store.organizations.get(organization.id)
-    assert fetched.phone is None
 
 
 async def test_opportunity_empty_notes_stored_as_null(store):

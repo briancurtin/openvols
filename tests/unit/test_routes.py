@@ -62,27 +62,8 @@ def dependency_down(anonymous_client):
 # ---- Payload fixtures ------------------------------------------------------
 # Each *_body fixture returns a dict shaped like the corresponding request
 # model. Models reference other aggregates by id (see models.py), so fixtures
-# that need one (e.g. a Role's organization_id/user_id) create the referenced
+# that need one (e.g. a Role's user_id) create the referenced
 # resource through the API first via an *_id fixture.
-
-
-@pytest.fixture
-def organization_body():
-    return {
-        "name": "Example Organization",
-        "description": "A volunteer organization",
-        "website": "https://example.org",
-        "contact": "jane@example.org",
-        "email": "contact@example.org",
-        "phone": "+12025550182",
-        "private_allowed": False,
-        "approved": True,
-    }
-
-
-@pytest.fixture
-def organization_id(client, organization_body):
-    return client.post("/api/organizations", json=organization_body).json()["id"]
 
 
 @pytest.fixture
@@ -103,14 +84,13 @@ def user_id(client, user_body):
 
 
 @pytest.fixture
-def role_body(organization_id, user_id):
-    return {"organization_id": organization_id, "user_id": user_id, "type": 0}
+def role_body(user_id):
+    return {"user_id": user_id, "type": 0}
 
 
 @pytest.fixture
-def location_body(organization_id):
+def location_body():
     return {
-        "organization_id": organization_id,
         "name": "Community Center",
         "address": "123 Main St",
         "city": "Springfield",
@@ -126,9 +106,8 @@ def location_id(client, location_body):
 
 
 @pytest.fixture
-def agreement_body(organization_id):
+def agreement_body():
     return {
-        "organization_id": organization_id,
         "title": "Volunteer Waiver",
         "description": "Standard liability waiver",
         "content": "By participating in this opportunity you agree to the terms outlined here.",
@@ -162,13 +141,12 @@ def opportunity_body(location_id, user_id):
 
 
 # ---- CRUD route coverage ----------------------------------------------------
-# Organizations/users/roles/locations/agreements/opportunities all share the
+# users/roles/locations/agreements/opportunities all share the
 # same create/list/get/update/delete shape, so the coverage is parametrized
 # instead of duplicated per model. Participants are covered separately below
 # since registration -- not a plain create -- is how they come into being.
 
 RESOURCES = [
-    ("organizations", "organization_body"),
     ("users", "user_body"),
     ("roles", "role_body"),
     ("locations", "location_body"),
@@ -349,8 +327,6 @@ def test_login(client):
 # so a placeholder id is enough for the path-parameter routes.
 
 PROTECTED_ROUTES = [
-    ("POST", "/api/organizations"),
-    ("PATCH", "/api/organizations/1"),
     ("GET", "/api/users"),
     ("GET", "/api/users/1"),
     ("PATCH", "/api/users/1"),
@@ -389,7 +365,7 @@ def test_garbage_cookie_is_401(anonymous_client):
 
 
 def test_public_route_works_for_anonymous_client(anonymous_client):
-    response = anonymous_client.get("/api/organizations")
+    response = anonymous_client.get("/api/opportunities")
 
     assert response.status_code == 200
 
