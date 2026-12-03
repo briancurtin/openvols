@@ -151,18 +151,42 @@
       }
     },
     "/api/users": {
+      "get": {
+        "summary": "List Users",
+        "operationId": "list_users_api_users_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListStoredUsers"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ]
+      },
       "post": {
         "summary": "Create User",
         "operationId": "create_user_api_users_post",
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/User"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -186,56 +210,20 @@
             }
           }
         }
-      },
-      "get": {
-        "summary": "List Users",
-        "operationId": "list_users_api_users_get",
-        "parameters": [
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListStoredUsers"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/api/users/{user_id}": {
       "get": {
         "summary": "Get User",
         "operationId": "get_user_api_users__user_id__get",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "user_id",
@@ -244,22 +232,6 @@
             "schema": {
               "type": "integer",
               "title": "User Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -289,6 +261,14 @@
       "patch": {
         "summary": "Update User",
         "operationId": "update_user_api_users__user_id__patch",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "user_id",
@@ -297,22 +277,6 @@
             "schema": {
               "type": "integer",
               "title": "User Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -352,6 +316,14 @@
       "delete": {
         "summary": "Delete User",
         "operationId": "delete_user_api_users__user_id__delete",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "user_id",
@@ -360,22 +332,6 @@
             "schema": {
               "type": "integer",
               "title": "User Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -402,36 +358,42 @@
       }
     },
     "/api/roles": {
+      "get": {
+        "summary": "List Roles",
+        "operationId": "list_roles_api_roles_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListStoredRoles"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ]
+      },
       "post": {
         "summary": "Create Role",
         "operationId": "create_role_api_roles_post",
-        "parameters": [
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Role"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -454,57 +416,29 @@
               }
             }
           }
-        }
-      },
-      "get": {
-        "summary": "List Roles",
-        "operationId": "list_roles_api_roles_get",
-        "parameters": [
+        },
+        "security": [
           {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListStoredRoles"
-                }
-              }
-            }
+            "ApiKey": []
           },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+          {
+            "Session": []
           }
-        }
+        ]
       }
     },
     "/api/roles/{role_id}": {
       "get": {
         "summary": "Get Role",
         "operationId": "get_role_api_roles__role_id__get",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "role_id",
@@ -513,22 +447,6 @@
             "schema": {
               "type": "integer",
               "title": "Role Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -558,6 +476,14 @@
       "patch": {
         "summary": "Update Role",
         "operationId": "update_role_api_roles__role_id__patch",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "role_id",
@@ -566,22 +492,6 @@
             "schema": {
               "type": "integer",
               "title": "Role Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -620,36 +530,34 @@
       }
     },
     "/api/locations": {
+      "get": {
+        "summary": "List Locations",
+        "operationId": "list_locations_api_locations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListStoredLocations"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "summary": "Create Location",
         "operationId": "create_location_api_locations_post",
-        "parameters": [
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Location"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -672,23 +580,15 @@
               }
             }
           }
-        }
-      },
-      "get": {
-        "summary": "List Locations",
-        "operationId": "list_locations_api_locations_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListStoredLocations"
-                }
-              }
-            }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
           }
-        }
+        ]
       }
     },
     "/api/locations/{location_id}": {
@@ -732,6 +632,14 @@
       "patch": {
         "summary": "Update Location",
         "operationId": "update_location_api_locations__location_id__patch",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "location_id",
@@ -740,22 +648,6 @@
             "schema": {
               "type": "integer",
               "title": "Location Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -794,36 +686,42 @@
       }
     },
     "/api/agreements": {
+      "get": {
+        "summary": "List Agreements",
+        "operationId": "list_agreements_api_agreements_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListStoredAgreements"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ]
+      },
       "post": {
         "summary": "Create Agreement",
         "operationId": "create_agreement_api_agreements_post",
-        "parameters": [
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Agreement"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -846,57 +744,29 @@
               }
             }
           }
-        }
-      },
-      "get": {
-        "summary": "List Agreements",
-        "operationId": "list_agreements_api_agreements_get",
-        "parameters": [
+        },
+        "security": [
           {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListStoredAgreements"
-                }
-              }
-            }
+            "ApiKey": []
           },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+          {
+            "Session": []
           }
-        }
+        ]
       }
     },
     "/api/agreements/{agreement_id}": {
       "get": {
         "summary": "Get Agreement",
         "operationId": "get_agreement_api_agreements__agreement_id__get",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "agreement_id",
@@ -905,22 +775,6 @@
             "schema": {
               "type": "integer",
               "title": "Agreement Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -950,6 +804,14 @@
       "patch": {
         "summary": "Update Agreement",
         "operationId": "update_agreement_api_agreements__agreement_id__patch",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "agreement_id",
@@ -958,22 +820,6 @@
             "schema": {
               "type": "integer",
               "title": "Agreement Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -1012,36 +858,34 @@
       }
     },
     "/api/opportunities": {
+      "get": {
+        "summary": "List Opportunities",
+        "operationId": "list_opportunities_api_opportunities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListStoredOpportunities"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "summary": "Create Opportunity",
         "operationId": "create_opportunity_api_opportunities_post",
-        "parameters": [
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Opportunity"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -1064,23 +908,15 @@
               }
             }
           }
-        }
-      },
-      "get": {
-        "summary": "List Opportunities",
-        "operationId": "list_opportunities_api_opportunities_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListStoredOpportunities"
-                }
-              }
-            }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
           }
-        }
+        ]
       }
     },
     "/api/opportunities/{opportunity_id}": {
@@ -1124,6 +960,14 @@
       "patch": {
         "summary": "Update Opportunity",
         "operationId": "update_opportunity_api_opportunities__opportunity_id__patch",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "opportunity_id",
@@ -1132,22 +976,6 @@
             "schema": {
               "type": "integer",
               "title": "Opportunity Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -1243,6 +1071,14 @@
       "get": {
         "summary": "Get Participant",
         "operationId": "get_participant_api_participants__participant_id__get",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "participant_id",
@@ -1251,22 +1087,6 @@
             "schema": {
               "type": "integer",
               "title": "Participant Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -1296,6 +1116,14 @@
       "patch": {
         "summary": "Update Participant",
         "operationId": "update_participant_api_participants__participant_id__patch",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "participant_id",
@@ -1304,22 +1132,6 @@
             "schema": {
               "type": "integer",
               "title": "Participant Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -1361,6 +1173,14 @@
       "post": {
         "summary": "Cancel Participant",
         "operationId": "cancel_participant_api_participants__participant_id__cancel_post",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
         "parameters": [
           {
             "name": "participant_id",
@@ -1369,22 +1189,6 @@
             "schema": {
               "type": "integer",
               "title": "Participant Id"
-            }
-          },
-          {
-            "name": "openvols_session",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Openvols Session"
             }
           }
         ],
@@ -1398,6 +1202,164 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/api-keys": {
+      "get": {
+        "summary": "List Api Keys",
+        "operationId": "list_api_keys_api_api_keys_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListStoredApiKeys"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create Api Key",
+        "description": "Mint an API key. The response carries the plaintext `key`; it is never\nshown again, as only its hash is stored.",
+        "operationId": "create_api_key_api_api_keys_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApiKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedApiKey"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
+    "/api/api-keys/{api_key_id}/rotate": {
+      "post": {
+        "summary": "Rotate Api Key",
+        "description": "Replace an API key. The old key now expires at `expires`; the response is\na new key with the old one's name and original expiry, carrying the\nplaintext `key` this one time only.",
+        "operationId": "rotate_api_key_api_api_keys__api_key_id__rotate_post",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Api Key Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateApiKey"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedApiKey"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/api-keys/{api_key_id}": {
+      "delete": {
+        "summary": "Delete Api Key",
+        "description": "Revoke an API key; it stops authenticating immediately.",
+        "operationId": "delete_api_key_api_api_keys__api_key_id__delete",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Api Key Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -1470,6 +1432,27 @@
         "title": "AgreementCadence",
         "description": "An AgreementCadence represents how often an agreement needs to be accepted.\n\n- Perpetual agreements are accepted once and do not expire.\n- Annual agreements must be accepted once per calendar year.\n- Per Opportunity agreements must be accepted per opportunity."
       },
+      "CreateApiKey": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Name"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "expires"
+        ],
+        "title": "CreateApiKey",
+        "description": "Request body to mint an API key for the logged-in user."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1505,6 +1488,71 @@
         "title": "HealthResponse",
         "description": "A health verdict, plus the per-dependency results behind it\n\nchecks is empty for liveness, which depends on nothing."
       },
+      "IssuedApiKey": {
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Name"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created"
+          },
+          "updated": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated"
+          },
+          "prefix": {
+            "type": "string",
+            "title": "Prefix"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "name",
+          "expires",
+          "id",
+          "prefix",
+          "key"
+        ],
+        "title": "IssuedApiKey",
+        "description": "A freshly created ApiKey, carrying the one-time plaintext key.\n\nThe key exists in this shape and nowhere else: the store keeps only its\nhash, so this is the single opportunity to hand it to the caller. Reading\na key back returns StoredApiKey."
+      },
       "ListStoredAgreements": {
         "properties": {
           "agreements": {
@@ -1518,6 +1566,20 @@
         },
         "type": "object",
         "title": "ListStoredAgreements"
+      },
+      "ListStoredApiKeys": {
+        "properties": {
+          "api_keys": {
+            "items": {
+              "$ref": "#/components/schemas/StoredApiKey"
+            },
+            "type": "array",
+            "title": "Api Keys",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "ListStoredApiKeys"
       },
       "ListStoredLocations": {
         "properties": {
@@ -1823,6 +1885,21 @@
         "title": "RoleType",
         "description": "A RoleType is a the level permission granted to a User"
       },
+      "RotateApiKey": {
+        "properties": {
+          "expires": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expires"
+        ],
+        "title": "RotateApiKey",
+        "description": "Request body to rotate an API key. `expires` is the old key's new expiry:\na window for clients to switch over, or now to cut it off at once."
+      },
       "StoredAgreement": {
         "properties": {
           "title": {
@@ -1896,6 +1973,66 @@
         ],
         "title": "StoredAgreement",
         "description": "An Agreement in the data layer"
+      },
+      "StoredApiKey": {
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "title": "Name"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created"
+          },
+          "updated": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated"
+          },
+          "prefix": {
+            "type": "string",
+            "title": "Prefix"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "name",
+          "expires",
+          "id",
+          "prefix"
+        ],
+        "title": "StoredApiKey",
+        "description": "An ApiKey in the data layer.\n\n`prefix` is the first few characters of the key, enough for a person to\ntell their keys apart without the store ever holding the secret."
       },
       "StoredLocation": {
         "properties": {
@@ -2370,6 +2507,17 @@
           "type"
         ],
         "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "http",
+        "scheme": "ApiKey"
+      },
+      "Session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "openvols_session"
       }
     }
   }

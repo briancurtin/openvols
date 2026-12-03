@@ -10,7 +10,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from openvols import models
-from openvols.data import ConflictError, InvalidSessionError, NotFoundError
+from openvols.data import (
+    ConflictError,
+    InvalidApiKeyError,
+    InvalidExpirationError,
+    InvalidSessionError,
+    NotFoundError,
+    _store,
+)
 from openvols.data.postgres import PostgresStore
 
 
@@ -240,6 +247,108 @@ async def test_session_create_for_missing_user_raises_not_found(store):
         await store.sessions.create(-999)
 
 
+# ---- API keys -----------------------------------------------------------------
+
+
+def _in_days(days: int) -> datetime:
+    return datetime.now(UTC) + timedelta(days=days)
+
+
+async def test_api_key_create_and_get_round_trip(store):
+    user = await store.users.create(_user("api-key-round-trip@example.org"))
+    expires = _in_days(30)
+
+    issued = await store.api_keys.create(user.id, "migration", expires)
+    assert issued.key.startswith("ov_")
+    assert issued.prefix == issued.key[:8]
+    assert issued.name == "migration"
+    assert issued.expires == expires
+
+    fetched = await store.api_keys.get(issued.key)
+    assert fetched.id == issued.id
+    assert fetched.user_id == user.id
+    assert fetched.prefix == issued.prefix
+    assert not hasattr(fetched, "key")
+
+
+async def test_api_key_create_twice_yields_independent_keys(store):
+    user = await store.users.create(_user("api-key-multi@example.org"))
+
+    first = await store.api_keys.create(user.id, "one", _in_days(30))
+    second = await store.api_keys.create(user.id, "two", _in_days(30))
+
+    assert first.key != second.key
+    assert (await store.api_keys.get(first.key)).id == first.id
+    assert (await store.api_keys.get(second.key)).id == second.id
+
+
+async def test_api_key_get_unknown_raises_invalid(store):
+    with pytest.raises(InvalidApiKeyError):
+        await store.api_keys.get("ov_not-a-real-key")
+
+
+async def test_api_key_get_expired_raises_invalid(store, monkeypatch):
+    # create() refuses a past expiry, so lift that check to build an expired key.
+    monkeypatch.setattr(_store, "_check_api_key_expiry", lambda expires: None)
+    user = await store.users.create(_user("api-key-expired@example.org"))
+    issued = await store.api_keys.create(user.id, "stale", _in_days(-1))
+
+    with pytest.raises(InvalidApiKeyError):
+        await store.api_keys.get(issued.key)
+
+
+@pytest.mark.parametrize("days", [-1, 0, 366])
+async def test_api_key_create_rejects_expiry_out_of_range(store, days):
+    user = await store.users.create(_user("api-key-range@example.org"))
+
+    with pytest.raises(InvalidExpirationError):
+        await store.api_keys.create(user.id, "bad", _in_days(days))
+
+
+async def test_api_key_create_accepts_max_lifetime(store):
+    user = await store.users.create(_user("api-key-max@example.org"))
+
+    # A second of slack for the clock moving between here and the check.
+    expires = datetime.now(UTC) + _store.API_KEY_MAX_LIFETIME - timedelta(seconds=1)
+    issued = await store.api_keys.create(user.id, "max", expires)
+
+    assert (await store.api_keys.get(issued.key)).id == issued.id
+
+
+async def test_api_key_create_for_missing_user_raises_not_found(store):
+    with pytest.raises(NotFoundError):
+        await store.api_keys.create(-999, "orphan", _in_days(30))
+
+
+async def test_api_key_list_includes_every_users_keys(store):
+    jane = await store.users.create(_user("api-key-jane@example.org"))
+    john = await store.users.create(_user("api-key-john@example.org"))
+
+    first = await store.api_keys.create(jane.id, "jane", _in_days(30))
+    second = await store.api_keys.create(john.id, "john", _in_days(30))
+
+    listed = await store.api_keys.list()
+    assert {key.id for key in listed} == {first.id, second.id}
+    assert all(not hasattr(key, "key") for key in listed)
+
+
+async def test_api_key_delete_revokes(store):
+    user = await store.users.create(_user("api-key-revoke@example.org"))
+    issued = await store.api_keys.create(user.id, "revoke", _in_days(30))
+
+    await store.api_keys.delete(issued.id)
+
+    with pytest.raises(InvalidApiKeyError):
+        await store.api_keys.get(issued.key)
+
+    assert await store.api_keys.list() == []
+
+
+async def test_api_key_delete_missing_raises_not_found(store):
+    with pytest.raises(NotFoundError):
+        await store.api_keys.delete(-999)
+
+
 async def test_user_get_by_email_round_trips(store):
     user = await store.users.create(_user("lookup@example.org"))
 
@@ -312,3 +421,54 @@ async def test_user_get_by_email_ignores_case(store):
 
     assert fetched.id == user.id
     assert fetched.email == "Lookup@example.org"
+
+
+async def test_api_key_rotate_issues_successor(store):
+    user = await store.users.create(_user("api-key-rotate@example.org"))
+    expires = _in_days(30)
+    original = await store.api_keys.create(user.id, "rotating", expires)
+    grace = _in_days(1)
+
+    rotated = await store.api_keys.rotate(original.id, grace)
+
+    assert rotated.key != original.key
+    assert rotated.id != original.id
+    assert rotated.user_id == user.id
+    assert rotated.name == "rotating"
+    assert rotated.expires == expires
+    assert (await store.api_keys.get(rotated.key)).id == rotated.id
+    assert (await store.api_keys.get(original.key)).expires == grace
+
+
+async def test_api_key_rotate_to_now_retires_old_key(store):
+    user = await store.users.create(_user("api-key-rotate-now@example.org"))
+    original = await store.api_keys.create(user.id, "leaked", _in_days(30))
+
+    rotated = await store.api_keys.rotate(original.id, datetime.now(UTC))
+
+    with pytest.raises(InvalidApiKeyError):
+        await store.api_keys.get(original.key)
+
+    assert (await store.api_keys.get(rotated.key)).id == rotated.id
+
+
+async def test_api_key_rotate_rejects_extending_expiry(store):
+    user = await store.users.create(_user("api-key-rotate-extend@example.org"))
+    original = await store.api_keys.create(user.id, "extend", _in_days(30))
+
+    with pytest.raises(InvalidExpirationError):
+        await store.api_keys.rotate(original.id, _in_days(31))
+
+
+async def test_api_key_rotate_expired_raises_not_found(store, monkeypatch):
+    monkeypatch.setattr(_store, "_check_api_key_expiry", lambda expires: None)
+    user = await store.users.create(_user("api-key-rotate-expired@example.org"))
+    stale = await store.api_keys.create(user.id, "stale", _in_days(-1))
+
+    with pytest.raises(NotFoundError):
+        await store.api_keys.rotate(stale.id, _in_days(-2))
+
+
+async def test_api_key_rotate_unknown_raises_not_found(store):
+    with pytest.raises(NotFoundError):
+        await store.api_keys.rotate(-999, _in_days(1))

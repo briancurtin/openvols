@@ -13,19 +13,23 @@ satisfies Store without inheriting from anything defined here.
 
 import builtins
 import typing
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pydantic_settings
 
 from openvols import models
 
 __all__ = (
+    "API_KEY_MAX_LIFETIME",
     "SESSION_LIFETIME",
     "AgreementRepository",
+    "ApiKeyRepository",
     "ConflictError",
     "DataError",
     "DataSettings",
     "HealthRepository",
+    "InvalidApiKeyError",
+    "InvalidExpirationError",
     "InvalidSessionError",
     "LocationRepository",
     "NotFoundError",
@@ -67,6 +71,19 @@ class InvalidSessionError(DataError):
     404, and deliberately carries no token in its message so a bad token never
     reaches a log line.
     """
+
+
+class InvalidApiKeyError(DataError):
+    """
+    The key doesn't identify a live API key -- unknown, expired, or revoked.
+
+    Like InvalidSessionError: the API layer answers 401, and the message never
+    carries the key.
+    """
+
+
+class InvalidExpirationError(DataError):
+    """A requested expiration is in the past, or further out than allowed."""
 
 
 # ---- Configuration -------------------------------------------------------------
@@ -175,6 +192,62 @@ class SessionRepository(typing.Protocol):
     async def delete(self, token: str) -> None: ...
 
 
+API_KEY_MAX_LIFETIME = timedelta(days=365)
+
+
+def _check_api_key_expiry(expires: datetime) -> None:
+    """
+    Every key must expire, and within API_KEY_MAX_LIFETIME, so a forgotten
+    key can't stay live indefinitely. Shared by every backend's create().
+    """
+    now = datetime.now(UTC)
+
+    if expires <= now:
+        raise InvalidExpirationError("expires must be in the future")
+
+    if expires > now + API_KEY_MAX_LIFETIME:
+        raise InvalidExpirationError(f"expires must be within {API_KEY_MAX_LIFETIME.days} days")
+
+
+def _check_rotation_expiry(expires: datetime, current: datetime) -> None:
+    """
+    Rotation can only shorten the old key's life, never extend it: otherwise
+    repeated rotation would keep a key live past API_KEY_MAX_LIFETIME. A time
+    at or before now is allowed and retires the old key immediately, which is
+    what's wanted when the old key leaked. Shared by every backend's rotate().
+    """
+    if expires > current:
+        raise InvalidExpirationError("expires can't be later than the key's current expiry")
+
+
+class ApiKeyRepository(typing.Protocol):
+    """
+    API keys are looked up by their plaintext key when authenticating, and by
+    id when managing them. As with sessions, the store owns generation and
+    hashing, and only the hash is ever stored.
+
+    create() raises InvalidExpirationError for an expiry outside
+    (now, now + API_KEY_MAX_LIFETIME], and NotFoundError for an unknown user.
+    get() raises InvalidApiKeyError for anything but a live key.
+
+    rotate() replaces a live key: the old key's expiry moves to `expires`,
+    giving clients a window to switch over, and a new key is issued with the
+    same user, name, and original expiry -- rotation changes the secret, not
+    the lifetime. It raises NotFoundError for an unknown or already-expired
+    id, and InvalidExpirationError if `expires` is after the current expiry.
+    """
+
+    async def create(self, user_id: int, name: str, expires: datetime) -> models.IssuedApiKey: ...
+
+    async def get(self, key: str) -> models.StoredApiKey: ...
+
+    async def rotate(self, id: int, expires: datetime) -> models.IssuedApiKey: ...
+
+    async def list(self) -> builtins.list[models.StoredApiKey]: ...
+
+    async def delete(self, id: int) -> None: ...
+
+
 class HealthRepository(typing.Protocol):
     """Allow a Store to report its health, e.g. database connectivity."""
 
@@ -196,6 +269,7 @@ class Store(typing.Protocol):
     opportunities: OpportunityRepository
     participants: ParticipantRepository
     sessions: SessionRepository
+    api_keys: ApiKeyRepository
 
     async def __aenter__(self) -> typing.Self: ...
     async def __aexit__(self, *exc: object) -> None: ...

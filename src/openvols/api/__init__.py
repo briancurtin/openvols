@@ -41,4 +41,11 @@ async def handle_conflict(
     return fastapi.responses.JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
+@app.exception_handler(data.InvalidExpirationError)
+async def handle_invalid_expiration(
+    request: fastapi.Request, exc: data.InvalidExpirationError
+) -> fastapi.responses.JSONResponse:
+    return fastapi.responses.JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
 import openvols.api.routers  # noqa: E402,F401  (registers routes on `app`)
