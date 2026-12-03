@@ -50,30 +50,11 @@ StrictHttpStr = typing.Annotated[
 ]
 
 
-class Organization(pydantic.BaseModel):
-    """An organization to create. Requires approval."""
-
-    name: str = pydantic.Field(min_length=3)  # Could be a three-letter acronym
-    description: str = pydantic.Field(min_length=20)
-    website: StrictHttpStr | None = None
-    contact: pydantic.EmailStr
-    email: pydantic.EmailStr
-    phone: USPhoneNumber | None = None
-    private_allowed: bool
-    approved: bool
-
-
-class StoredOrganization(StoredModel, Organization):
-    """An Organization in the data layer"""
-
-
 class User(pydantic.BaseModel):
     """
     A User is a person with an email address who participates in Opportunities
 
-    Users by default have no role, and one can be assumed if the role is granted
-    on a per-organization basis. For example, a user may be a volunteer for one
-    organization and a manager for another.
+    Users by default have no role, and one can be assumed if the role is granted.
     """
 
     # This may have to be tested in the real world to see how it works out,
@@ -100,7 +81,7 @@ class StoredUser(StoredModel, User):
 
 
 class RoleType(enum.Enum):
-    """A RoleType is a the level permission granted to a User for an Organization."""
+    """A RoleType is a the level permission granted to a User"""
 
     USER = 0
     MANAGER = 1
@@ -110,18 +91,17 @@ class RoleType(enum.Enum):
 
 class Role(pydantic.BaseModel):
     """
-    A User may have a role for a given Organization
+    A User may have a role that provides extra access
 
-    Users default to having no role and can assume elevated permissions within an Organization
+    Users default to having no role and can assume elevated permissions
     if a role is granted for one.
 
     * Super Admins have access to the entire platform
-    * Admins have access to all data for an Organization and can elevate users to managers,
-      and manage the Organization and its Opportunities and their related objects.
+    * Admins have access to all data and can elevate users to managers,
+      and manage Opportunities and their related objects.
     * Managers can manage Opportunities and Participants.
     """
 
-    organization_id: int
     user_id: int
     type: RoleType
 
@@ -151,7 +131,6 @@ class Location(pydantic.BaseModel):
     * hardcoded to US
     """
 
-    organization_id: int
     name: str = pydantic.Field(min_length=4)  # Could be "main"
     address: str = pydantic.Field(min_length=9)  # "1 main st" is the min
     city: str = pydantic.Field(min_length=3)
@@ -216,15 +195,14 @@ class Agreement(pydantic.BaseModel):
     """
     An Agreement is a document that a User must accept in order to participate in an Opportunity.
 
-    Agreements are immutable, and the Organization is responsibile for its content.
+    Agreements are immutable, and the organization is responsibile for its content.
     An Agreement considered valid from the `valid` date until set at its creation until
-    it's marked as `invalid` by an Organization admin.
+    it's marked as `invalid` by an admin.
 
     Instead of editing an Agreement, invalidate it and create a new one. This ensures no agreements
     are modified after a user has accepted them, preserving history of the state at acceptance.
     """
 
-    organization_id: int
     title: str = pydantic.Field(min_length=10, max_length=80)
     # Description is intended to be a sub-title, a sentence or two summary.
     description: str = pydantic.Field(min_length=10, max_length=120)
@@ -261,13 +239,13 @@ class Opportunity(pydantic.BaseModel):
       for questions
     * `capacity` is the maximum number of participants allowed for the opportunity.
       Users that register for the opportunity will be added as participants but with
-      `approved=False` unless and until an Organization manager approves them.
+      `approved=False` unless and until a manager approves them.
     * `auto_approve_registrants` indicates whether users that register for the opportunity
       are automatically approved as participants when there is sufficient capacity,
-      or if they require approval by an Organization manager.
+      or if they require approval by a manager.
     * `auto_approve_waiters` indicates whether users that are not approved as participants
       can be automatically promoted upon cancellation of another participant or expansion of
-      the opportunity's capacity, or if they require approval by an Organization manager.
+      the opportunity's capacity, or if they require approval by a manager.
     * `agreement_ids` are the agreements that users must accept in order to participate
       in the opportunity. Each agreement specifies its own acceptance cadence.
     """
@@ -310,7 +288,7 @@ class Participant(pydantic.BaseModel):
     A Participant is a User who has registered for an Opportunity.
 
     * `approved` participants were either auto-approved by the registration engine,
-      or were manually approved by an Organization manager.
+      or were manually approved by a manager.
     * `cancelled` is generally set by the user, changing their intent to participate.
       Updates to `cancelled` trigger registration to see if any approved=false users
       should be approved to fill the opportunity's capacity.

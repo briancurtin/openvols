@@ -98,55 +98,6 @@ async def logout(
     auth.clear_session_cookie(response)
 
 
-# ---- Organizations ----
-
-
-@app.post(
-    "/api/organizations",
-    response_model=openvols.models.StoredOrganization,
-    dependencies=[fastapi.Depends(auth.require_session)],
-)
-async def create_organization(
-    organization: openvols.models.Organization,
-    store: dependencies.StoreDependency,
-):
-    return await store.organizations.create(organization)
-
-
-class ListStoredOrganizations(pydantic.BaseModel):
-    """
-    Return a list of Organizations, under the 'organizations' key
-    """
-
-    organizations: list[openvols.models.StoredOrganization] = []
-
-
-@app.get("/api/organizations", response_model=ListStoredOrganizations)
-async def list_organizations(store: dependencies.StoreDependency):
-    return ListStoredOrganizations(organizations=await store.organizations.list())
-
-
-@app.get(
-    "/api/organizations/{organization_id}",
-    response_model=openvols.models.StoredOrganization,
-)
-async def get_organization(organization_id: int, store: dependencies.StoreDependency):
-    return await store.organizations.get(organization_id)
-
-
-@app.patch(
-    "/api/organizations/{organization_id}",
-    response_model=openvols.models.StoredOrganization,
-    dependencies=[fastapi.Depends(auth.require_session)],
-)
-async def update_organization(
-    organization_id: int,
-    organization: openvols.models.Organization,
-    store: dependencies.StoreDependency,
-):
-    return await store.organizations.update(organization_id, organization)
-
-
 # ---- Users ----
 
 

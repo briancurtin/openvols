@@ -23,7 +23,7 @@ from openvols.data import _store, _tokens
 class _BasicRepository[StoredT: models.StoredModel, InputT: pydantic.BaseModel]:
     """
     Shared CRUD for tables whose columns match the Pydantic model's field names 1:1
-    This includes organizations, users, locations, and agreements.
+    This includes users, locations, and agreements.
 
     Roles, opportunities, and participants each need more than a straight column
     mapping (an enum conversion, joins/validation, or registration-engine
@@ -94,9 +94,6 @@ class _BasicRepository[StoredT: models.StoredModel, InputT: pydantic.BaseModel]:
     # a bare `list` here would resolve to this method itself once Python 3.14
     # lazily evaluates the annotation.
     async def list(self) -> builtins.list[StoredT]:
-        # TODO: The base implementation for right now is far too open. For repositories that are
-        # per organization, which is all of them except Organizations itself, we will have to filter
-        # based on that.
         rows = await self._store.pool.fetch(f"SELECT * FROM {self._table} ORDER BY created")
 
         return [self._model_from_row(row) for row in rows]
@@ -175,14 +172,14 @@ class _UserRepository:
 
 class _RoleRepository:
     """
-    Plain CRUD for roles, plus validating that organization_id/user_id
+    Plain CRUD for roles, plus validating that user_id
     reference real records (the DB's own foreign keys are a backstop, not
     the primary mechanism -- see the module docstring's sibling note in
     openvols.data.memory for why: matching, precise NotFoundErrors across
     backends beats parsing a driver-specific constraint violation).
     """
 
-    _COLUMNS = ("organization_id", "user_id", "type")
+    _COLUMNS = ("user_id", "type")
 
     def __init__(self, store: PostgresStore):
         self._store = store
@@ -191,7 +188,6 @@ class _RoleRepository:
         # NOTE: The tasks are implicitly awaited at the exit of the context manager
         # and do not need to be assigned/awaited later since we don't need results.
         async with asyncio.TaskGroup() as group:
-            group.create_task(self._store.organizations.get(item.organization_id))
             group.create_task(self._store.users.get(item.user_id))
 
     async def create(self, item: models.Role) -> models.StoredRole:
@@ -199,11 +195,10 @@ class _RoleRepository:
         await self._validate(item)
 
         row = await self._store.pool.fetchrow(
-            """INSERT INTO roles (organization_id, user_id, type)
+            """INSERT INTO roles (user_id, type)
                VALUES ($1, $2, $3)
                RETURNING *;
             """,
-            item.organization_id,
             item.user_id,
             item.type.value,
         )
@@ -232,11 +227,10 @@ class _RoleRepository:
 
         row = await self._store.pool.fetchrow(
             """UPDATE roles
-               SET organization_id = $1, user_id = $2, type = $3
-               WHERE id = $4
+               SET user_id = $1, type = $2
+               WHERE id = $3
                RETURNING *;
             """,
-            item.organization_id,
             item.user_id,
             item.type.value,
             id,
@@ -256,23 +250,19 @@ class _RoleRepository:
 
 
 class _LocationRepository:
-    """Plain CRUD, plus validating that organization_id references a real Organization."""
+    """Plain CRUD"""
 
     def __init__(self, store: PostgresStore):
         self._store = store
         self._repository = _BasicRepository(
             store,
             "locations",
-            ("organization_id", "name", "address", "city", "state", "postal_code", "country"),
+            ("name", "address", "city", "state", "postal_code", "country"),
             models.StoredLocation,
         )
 
     async def create(self, item: models.Location) -> models.StoredLocation:
-        """Create a Location
-
-        This will only succeed if the Organization it references actually exists
-        """
-        await self._store.organizations.get(item.organization_id)
+        """Create a Location"""
         return await self._repository.create(item)
 
     async def get(self, id: int) -> models.StoredLocation:
@@ -281,17 +271,11 @@ class _LocationRepository:
 
     async def list(self) -> builtins.list[models.StoredLocation]:
         """List Locations"""
-        # TODO: This may need to filter by organization
-        # It may also make sense to eventually filter by geo above this
+        # It make sense to eventually filter by geo above this
         return await self._repository.list()
 
     async def update(self, id: int, item: models.Location) -> models.StoredLocation:
-        """Update a Location
-
-        This will only succeed if the Organization it references actually exists
-        """
-        await self._store.organizations.get(item.organization_id)
-
+        """Update a Location"""
         return await self._repository.update(id, item)
 
     async def delete(self, id: int) -> None:
@@ -300,24 +284,19 @@ class _LocationRepository:
 
 
 class _AgreementRepository:
-    """Plain CRUD, plus validating that organization_id references a real Organization."""
+    """Plain CRUD"""
 
     def __init__(self, store: PostgresStore):
         self._store = store
         self._repository = _BasicRepository(
             store,
             "agreements",
-            ("organization_id", "title", "description", "content", "valid", "invalid", "cadence"),
+            ("title", "description", "content", "valid", "invalid", "cadence"),
             models.StoredAgreement,
         )
 
     async def create(self, item: models.Agreement) -> models.StoredAgreement:
-        """Create an Agreement
-
-        Requires a valid organization_id in the Agreement object
-        """
-        await self._store.organizations.get(item.organization_id)
-
+        """Create an Agreement"""
         return await self._repository.create(item)
 
     async def get(self, id: int) -> models.StoredAgreement:
@@ -326,16 +305,10 @@ class _AgreementRepository:
 
     async def list(self) -> builtins.list[models.StoredAgreement]:
         """List Agreements"""
-        # TODO: This needs to be filtered by organization_id
         return await self._repository.list()
 
     async def update(self, id: int, item: models.Agreement) -> models.StoredAgreement:
-        """Update an Agreement
-
-        Requires a valid organization_id in the Agreement object
-        """
-        await self._store.organizations.get(item.organization_id)
-
+        """Update an Agreement"""
         return await self._repository.update(id, item)
 
     async def delete(self, id: int) -> None:
@@ -476,8 +449,6 @@ class _OpportunityRepository:
 
     async def list(self) -> builtins.list[models.StoredOpportunity]:
         """List Opportunities"""
-        # TODO: This should be filtered at least by organization_id, eventually
-        # by geo details but probably from a higher level
         async with self._store.pool.acquire() as conn:
             # TODO: This should probably sort by start, not created...
             rows = await conn.fetch("SELECT * FROM opportunities ORDER BY created;")
@@ -841,21 +812,6 @@ class PostgresStore:
         self._dsn = dsn
         self._pool: asyncpg.Pool | None = None
         self.health: data.HealthRepository = _HealthRepository(self)
-        self.organizations: data.OrganizationRepository = _BasicRepository(
-            self,
-            "organizations",
-            (
-                "name",
-                "description",
-                "website",
-                "contact",
-                "email",
-                "phone",
-                "private_allowed",
-                "approved",
-            ),
-            models.StoredOrganization,
-        )
         self.users: data.UserRepository = _UserRepository(self)
         self.roles: data.RoleRepository = _RoleRepository(self)
         self.locations: data.LocationRepository = _LocationRepository(self)

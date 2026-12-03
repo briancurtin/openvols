@@ -20,7 +20,6 @@ POSTGRES_DSN = os.environ.get(
 # Every table the schema defines -- TRUNCATE ... CASCADE handles the FK
 # dependency ordering, so listing them isn't order-sensitive.
 _TABLES = (
-    "organizations",
     "users",
     "roles",
     "locations",

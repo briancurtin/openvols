@@ -112,19 +112,16 @@ class _UserRepository:
 
 
 class _RoleRepository:
-    """Plain CRUD, plus validating that organization_id/user_id reference real records."""
+    """Plain CRUD, plus validating that user_id references a real record."""
 
     def __init__(
         self,
-        organizations: _InMemoryRepository[models.StoredOrganization, models.Organization],
         users: data.UserRepository,
     ):
         self._repository = _InMemoryRepository(models.StoredRole)
-        self._organizations = organizations
         self._users = users
 
     async def _validate(self, item: models.Role) -> None:
-        await self._organizations.get(item.organization_id)
         await self._users.get(item.user_id)
 
     async def create(self, item: models.Role) -> models.StoredRole:
@@ -146,16 +143,12 @@ class _RoleRepository:
 
 
 class _LocationRepository:
-    """Plain CRUD, plus validating that organization_id references a real Organization."""
+    """Plain CRUD"""
 
-    def __init__(
-        self, organizations: _InMemoryRepository[models.StoredOrganization, models.Organization]
-    ):
+    def __init__(self):
         self._repository = _InMemoryRepository(models.StoredLocation)
-        self._organizations = organizations
 
     async def create(self, item: models.Location) -> models.StoredLocation:
-        await self._organizations.get(item.organization_id)
         return await self._repository.create(item)
 
     async def get(self, id: int) -> models.StoredLocation:
@@ -165,7 +158,6 @@ class _LocationRepository:
         return await self._repository.list()
 
     async def update(self, id: int, item: models.Location) -> models.StoredLocation:
-        await self._organizations.get(item.organization_id)
         return await self._repository.update(id, item)
 
     async def delete(self, id: int) -> None:
@@ -173,16 +165,12 @@ class _LocationRepository:
 
 
 class _AgreementRepository:
-    """Plain CRUD, plus validating that organization_id references a real Organization."""
+    """Plain CRUD"""
 
-    def __init__(
-        self, organizations: _InMemoryRepository[models.StoredOrganization, models.Organization]
-    ):
+    def __init__(self):
         self._repository = _InMemoryRepository(models.StoredAgreement)
-        self._organizations = organizations
 
     async def create(self, item: models.Agreement) -> models.StoredAgreement:
-        await self._organizations.get(item.organization_id)
         return await self._repository.create(item)
 
     async def get(self, id: int) -> models.StoredAgreement:
@@ -192,7 +180,6 @@ class _AgreementRepository:
         return await self._repository.list()
 
     async def update(self, id: int, item: models.Agreement) -> models.StoredAgreement:
-        await self._organizations.get(item.organization_id)
         return await self._repository.update(id, item)
 
     async def delete(self, id: int) -> None:
@@ -421,13 +408,10 @@ class MemoryStore:
 
     def __init__(self) -> None:
         self.health: data.HealthRepository = _HealthRepository()
-        self.organizations: data.OrganizationRepository = _InMemoryRepository(
-            models.StoredOrganization
-        )
         self.users: data.UserRepository = _UserRepository()
-        self.roles: data.RoleRepository = _RoleRepository(self.organizations, self.users)
-        self.locations: data.LocationRepository = _LocationRepository(self.organizations)
-        self.agreements: data.AgreementRepository = _AgreementRepository(self.organizations)
+        self.roles: data.RoleRepository = _RoleRepository(self.users)
+        self.locations: data.LocationRepository = _LocationRepository()
+        self.agreements: data.AgreementRepository = _AgreementRepository()
 
         # Shared by both repositories below so a capacity change made through
         # opportunities.update() is immediately visible to the registration

@@ -36,24 +36,8 @@ def _user_kwargs(**overrides) -> dict:
     return kwargs
 
 
-def _organization_kwargs(**overrides) -> dict:
-    kwargs = {
-        "name": "Example Organization",
-        "description": "A volunteer organization",
-        "website": "https://example.org",
-        "contact": "jane@example.org",
-        "email": "contact@example.org",
-        "phone": "+12025550182",
-        "private_allowed": False,
-        "approved": True,
-    }
-    kwargs.update(overrides)
-    return kwargs
-
-
 def _agreement_kwargs(**overrides) -> dict:
     kwargs = {
-        "organization_id": 1,
         "title": "Volunteer Waiver",
         "description": "Standard liability waiver",
         "content": "By participating in this opportunity you agree to the terms outlined here.",
@@ -67,7 +51,6 @@ def _agreement_kwargs(**overrides) -> dict:
 
 def _location_kwargs(**overrides) -> dict:
     kwargs = {
-        "organization_id": 1,
         "name": "Community Center",
         "address": "123 Main St",
         "city": "Springfield",
@@ -167,28 +150,6 @@ def test_location_state_wrong_length(length):
 def test_location_country_convert(country):
     location = models.Location(**_location_kwargs(country=country))
     assert location.country == "US"
-
-
-# ---- Organization ---------------------------------------------------------------
-
-
-def test_organization_phone_optional():
-    organization = models.Organization(**_organization_kwargs(phone=None))
-    assert organization.phone is None
-
-
-def test_organization_website_improper_format():
-    with pytest.raises(pydantic.ValidationError):
-        models.Organization(**_organization_kwargs(website="website.com"))
-
-
-def test_organization_website_omitted_default():
-    # The website column is now nullable
-    kwargs = _organization_kwargs()
-    kwargs.pop("website")
-
-    organization = models.Organization(**kwargs)
-    assert organization.website is None
 
 
 # ---- Agreement ------------------------------------------------------------------

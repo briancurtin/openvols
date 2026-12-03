@@ -2,13 +2,11 @@
 
 ## Overview
 
-The OpenVols system is a multi-tenant open source volunteer management platform that focuses on providing limited friction to prospective volunteers that want to participate in opportunities to serve their community.
+The OpenVols system is an open source volunteer management platform that focuses on providing limited friction to prospective volunteers that want to participate in opportunities to serve their community.
 
 ## Scope
 
 ### MVP
-* Organizations can join. A likely early approach is manual setup until approvals are built.
-* Organizations can do CRUD operations on opportunities
 * Opportunities are listed and able to auto-approve registrations and waitlist participants
   * Waitlisted participants are auto-approved FIFO as opportunity capacity opens
 * Users can authenticate via email magic link and set their contact information and preferences
@@ -18,7 +16,6 @@ The OpenVols system is a multi-tenant open source volunteer management platform 
 
 ### Likely followup scope
 
-* Organization approval system
 * Registration and waitlist approval configurations, manual vs. automatic
 * SMS notifications
 
@@ -168,8 +165,6 @@ Unauthenticated:
     - Clears the session cookie, and deletes the session row when the cookie
       matches one. Not behind a session requirement, since an already-expired
       or already-deleted session still needs to be able to shed its cookie.
-  - GET /api/organizations
-  - GET /api/organizations/{organization_id}
   - GET /api/locations
   - GET /api/locations/{location_id}
   - GET /api/opportunities
@@ -179,12 +174,6 @@ Unauthenticated:
     the page loading an opportunity
 
 Authenticated:
-  - POST /api/organizations
-    - Role: users
-  - PATCH /api/organizations/{organization_id}
-    - Role: admin
-  - DELETE /api/organizations/{organization_id}
-    - Role: admin
   - GET /api/users
     - Role: manager
   - GET /api/users/{user_id}
