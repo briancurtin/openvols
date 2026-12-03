@@ -209,6 +209,17 @@ def _check_api_key_expiry(expires: datetime) -> None:
         raise InvalidExpirationError(f"expires must be within {API_KEY_MAX_LIFETIME.days} days")
 
 
+def _check_rotation_expiry(expires: datetime, current: datetime) -> None:
+    """
+    Rotation can only shorten the old key's life, never extend it: otherwise
+    repeated rotation would keep a key live past API_KEY_MAX_LIFETIME. A time
+    at or before now is allowed and retires the old key immediately, which is
+    what's wanted when the old key leaked. Shared by every backend's rotate().
+    """
+    if expires > current:
+        raise InvalidExpirationError("expires can't be later than the key's current expiry")
+
+
 class ApiKeyRepository(typing.Protocol):
     """
     API keys are looked up by their plaintext key when authenticating, and by
@@ -218,11 +229,19 @@ class ApiKeyRepository(typing.Protocol):
     create() raises InvalidExpirationError for an expiry outside
     (now, now + API_KEY_MAX_LIFETIME], and NotFoundError for an unknown user.
     get() raises InvalidApiKeyError for anything but a live key.
+
+    rotate() replaces a live key: the old key's expiry moves to `expires`,
+    giving clients a window to switch over, and a new key is issued with the
+    same user, name, and original expiry -- rotation changes the secret, not
+    the lifetime. It raises NotFoundError for an unknown or already-expired
+    id, and InvalidExpirationError if `expires` is after the current expiry.
     """
 
     async def create(self, user_id: int, name: str, expires: datetime) -> models.IssuedApiKey: ...
 
     async def get(self, key: str) -> models.StoredApiKey: ...
+
+    async def rotate(self, id: int, expires: datetime) -> models.IssuedApiKey: ...
 
     async def list(self) -> builtins.list[models.StoredApiKey]: ...
 

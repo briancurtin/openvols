@@ -833,6 +833,44 @@ class _ApiKeyRepository:
 
         return models.StoredApiKey(**dict(row))
 
+    async def rotate(self, id: int, expires: datetime) -> models.IssuedApiKey:
+        key = _tokens.generate_api_key()
+
+        async with self._store.pool.acquire() as conn, conn.transaction():
+            # Locks the old key so two concurrent rotations can't both read its
+            # original expiry and each issue a successor.
+            old = await conn.fetchrow(
+                """SELECT user_id, name, expires
+                   FROM api_keys
+                   WHERE id = $1 AND expires > NOW()
+                   FOR UPDATE;
+                """,
+                id,
+            )
+
+            if old is None:
+                raise data.NotFoundError("StoredApiKey", id)
+
+            _store._check_rotation_expiry(expires, old["expires"])
+
+            # Sequential, not gathered: one connection runs one query at a time.
+            await conn.execute("UPDATE api_keys SET expires = $1 WHERE id = $2;", expires, id)
+            row = await conn.fetchrow(
+                f"""INSERT INTO api_keys (user_id, name, prefix, key_hash, expires)
+                   VALUES ($1, $2, $3, $4, $5)
+                   RETURNING {self._COLUMNS};
+                """,
+                old["user_id"],
+                old["name"],
+                key[: _tokens.API_KEY_PREFIX_LENGTH],
+                _tokens.hashed(key),
+                old["expires"],
+            )
+
+        assert row is not None
+
+        return models.IssuedApiKey(key=key, **dict(row))
+
     async def list(self) -> builtins.list[models.StoredApiKey]:
         rows = await self._store.pool.fetch(f"SELECT {self._COLUMNS} FROM api_keys ORDER BY id;")
 

@@ -421,3 +421,54 @@ async def test_user_get_by_email_ignores_case(store):
 
     assert fetched.id == user.id
     assert fetched.email == "Lookup@example.org"
+
+
+async def test_api_key_rotate_issues_successor(store):
+    user = await store.users.create(_user("api-key-rotate@example.org"))
+    expires = _in_days(30)
+    original = await store.api_keys.create(user.id, "rotating", expires)
+    grace = _in_days(1)
+
+    rotated = await store.api_keys.rotate(original.id, grace)
+
+    assert rotated.key != original.key
+    assert rotated.id != original.id
+    assert rotated.user_id == user.id
+    assert rotated.name == "rotating"
+    assert rotated.expires == expires
+    assert (await store.api_keys.get(rotated.key)).id == rotated.id
+    assert (await store.api_keys.get(original.key)).expires == grace
+
+
+async def test_api_key_rotate_to_now_retires_old_key(store):
+    user = await store.users.create(_user("api-key-rotate-now@example.org"))
+    original = await store.api_keys.create(user.id, "leaked", _in_days(30))
+
+    rotated = await store.api_keys.rotate(original.id, datetime.now(UTC))
+
+    with pytest.raises(InvalidApiKeyError):
+        await store.api_keys.get(original.key)
+
+    assert (await store.api_keys.get(rotated.key)).id == rotated.id
+
+
+async def test_api_key_rotate_rejects_extending_expiry(store):
+    user = await store.users.create(_user("api-key-rotate-extend@example.org"))
+    original = await store.api_keys.create(user.id, "extend", _in_days(30))
+
+    with pytest.raises(InvalidExpirationError):
+        await store.api_keys.rotate(original.id, _in_days(31))
+
+
+async def test_api_key_rotate_expired_raises_not_found(store, monkeypatch):
+    monkeypatch.setattr(_store, "_check_api_key_expiry", lambda expires: None)
+    user = await store.users.create(_user("api-key-rotate-expired@example.org"))
+    stale = await store.api_keys.create(user.id, "stale", _in_days(-1))
+
+    with pytest.raises(NotFoundError):
+        await store.api_keys.rotate(stale.id, _in_days(-2))
+
+
+async def test_api_key_rotate_unknown_raises_not_found(store):
+    with pytest.raises(NotFoundError):
+        await store.api_keys.rotate(-999, _in_days(1))

@@ -1281,6 +1281,61 @@
         ]
       }
     },
+    "/api/api-keys/{api_key_id}/rotate": {
+      "post": {
+        "summary": "Rotate Api Key",
+        "description": "Replace an API key. The old key now expires at `expires`; the response is\na new key with the old one's name and original expiry, carrying the\nplaintext `key` this one time only.",
+        "operationId": "rotate_api_key_api_api_keys__api_key_id__rotate_post",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "api_key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Api Key Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateApiKey"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedApiKey"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/api-keys/{api_key_id}": {
       "delete": {
         "summary": "Delete Api Key",
@@ -1829,6 +1884,21 @@
         ],
         "title": "RoleType",
         "description": "A RoleType is a the level permission granted to a User"
+      },
+      "RotateApiKey": {
+        "properties": {
+          "expires": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expires"
+        ],
+        "title": "RotateApiKey",
+        "description": "Request body to rotate an API key. `expires` is the old key's new expiry:\na window for clients to switch over, or now to cut it off at once."
       },
       "StoredAgreement": {
         "properties": {

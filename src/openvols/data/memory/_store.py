@@ -400,6 +400,9 @@ class _ApiKeyRepository:
         _store._check_api_key_expiry(expires)
         await self._users.get(user_id)
 
+        return self._issue(user_id, name, expires)
+
+    def _issue(self, user_id: int, name: str, expires: datetime) -> models.IssuedApiKey:
         now = datetime.now(UTC)
         key = _tokens.generate_api_key()
         stored = models.StoredApiKey(
@@ -421,6 +424,24 @@ class _ApiKeyRepository:
             raise data.InvalidApiKeyError
 
         return stored
+
+    async def rotate(self, id: int, expires: datetime) -> models.IssuedApiKey:
+        now = datetime.now(UTC)
+        live = (
+            (key_hash, stored)
+            for key_hash, stored in self._items.items()
+            if stored.id == id and stored.expires > now
+        )
+        found = next(live, None)
+
+        if found is None:
+            raise data.NotFoundError("StoredApiKey", id)
+
+        key_hash, old = found
+        _store._check_rotation_expiry(expires, old.expires)
+        self._items[key_hash] = old.model_copy(update={"expires": expires, "updated": now})
+
+        return self._issue(old.user_id, old.name, old.expires)
 
     async def list(self) -> builtins.list[models.StoredApiKey]:
         return list(self._items.values())

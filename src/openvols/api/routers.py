@@ -422,6 +422,34 @@ async def list_api_keys(session: auth.SessionDependency, store: dependencies.Sto
     return ListStoredApiKeys(api_keys=await store.api_keys.list())
 
 
+class RotateApiKey(pydantic.BaseModel):
+    """
+    Request body to rotate an API key. `expires` is the old key's new expiry:
+    a window for clients to switch over, or now to cut it off at once.
+    """
+
+    expires: datetime
+
+
+@app.post(
+    "/api/api-keys/{api_key_id}/rotate",
+    response_model=openvols.models.IssuedApiKey,
+    status_code=201,
+)
+async def rotate_api_key(
+    api_key_id: int,
+    rotation: RotateApiKey,
+    session: auth.SessionDependency,
+    store: dependencies.StoreDependency,
+):
+    """
+    Replace an API key. The old key now expires at `expires`; the response is
+    a new key with the old one's name and original expiry, carrying the
+    plaintext `key` this one time only.
+    """
+    return await store.api_keys.rotate(api_key_id, rotation.expires)
+
+
 @app.delete("/api/api-keys/{api_key_id}", status_code=204)
 async def delete_api_key(
     api_key_id: int, session: auth.SessionDependency, store: dependencies.StoreDependency

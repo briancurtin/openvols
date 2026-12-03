@@ -251,10 +251,12 @@ def test_api_key_cannot_manage_api_keys(logged_in, api_key):
     create = logged_in.post("/api/api-keys", json={"name": "x", "expires": _expires()})
     listing = logged_in.get("/api/api-keys")
     delete = logged_in.delete(f"/api/api-keys/{api_key['id']}")
+    rotate = logged_in.post(f"/api/api-keys/{api_key['id']}/rotate", json={"expires": _expires(1)})
 
     assert create.status_code == 401
     assert listing.status_code == 401
     assert delete.status_code == 401
+    assert rotate.status_code == 401
 
 
 def test_api_key_routes_require_authentication(client):
@@ -274,3 +276,49 @@ def test_create_api_key_requires_name(logged_in):
     response = logged_in.post("/api/api-keys", json={"name": "", "expires": _expires()})
 
     assert response.status_code == 422
+
+
+def test_rotate_api_key_issues_successor(client, logged_in, api_key):
+    response = logged_in.post(
+        f"/api/api-keys/{api_key['id']}/rotate", json={"expires": _expires(1)}
+    )
+
+    assert response.status_code == 201
+
+    rotated = response.json()
+
+    assert rotated["key"] != api_key["key"]
+    assert rotated["id"] != api_key["id"]
+    assert rotated["name"] == api_key["name"]
+    assert rotated["expires"] == api_key["expires"]
+
+    # Both keys work during the switchover window.
+    for key in (api_key["key"], rotated["key"]):
+        headers = {"Authorization": f"ApiKey {key}"}
+        assert client.get("/api/users", headers=headers).status_code == 200
+
+
+def test_rotate_api_key_to_now_retires_old_key(client, logged_in, api_key):
+    response = logged_in.post(
+        f"/api/api-keys/{api_key['id']}/rotate", json={"expires": _expires(0)}
+    )
+
+    assert response.status_code == 201
+
+    old = client.get("/api/users", headers={"Authorization": f"ApiKey {api_key['key']}"})
+
+    assert old.status_code == 401
+
+
+def test_rotate_api_key_cannot_extend_expiry(logged_in, api_key):
+    response = logged_in.post(
+        f"/api/api-keys/{api_key['id']}/rotate", json={"expires": _expires(60)}
+    )
+
+    assert response.status_code == 422
+
+
+def test_rotate_unknown_api_key_is_404(logged_in):
+    response = logged_in.post("/api/api-keys/999999/rotate", json={"expires": _expires(1)})
+
+    assert response.status_code == 404

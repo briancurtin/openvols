@@ -235,6 +235,10 @@ Authenticated:
   - DELETE /api/api-keys/{api_key_id}
     - Role: admin, cookie session only
     - Not currently role-gated, see https://github.com/briancurtin/openvols/issues/66
+  - POST /api/api-keys/{api_key_id}/rotate
+    - Role: admin, cookie session only
+    - Moves the old key's expiry to the given time (never later) and returns a new key
+    - Not currently role-gated, see https://github.com/briancurtin/openvols/issues/66
   - POST /api/participants/{participant_id}/approve
     - Role: manager
     - Not currently implemented, see https://github.com/briancurtin/openvols/issues/67
@@ -254,9 +258,11 @@ API keys to deployed instance users that want to take advantage of opportunity m
 
 A key is sent as `Authorization: ApiKey <key>`. When that header is present it is the credential: a malformed or invalid one gets a 401 even alongside a valid cookie, so a broken key is never masked by a session. Keys look like `ov_...` so secret scanners and people can recognize a leaked one.
 
-Like sessions, keys are 256 bits of CSPRNG output and Postgres stores only their SHA-256 hash, along with an 8 character `prefix` so a UI can tell keys apart. The plaintext is returned once, from `POST /api/api-keys`, and never again. Every key has a required `expires`, which must be in the future and no more than 365 days out.
+Like sessions, keys are 256 bits of CSPRNG output and Postgres stores only their SHA-256 hash, along with an 8 character `prefix` so a UI can tell keys apart. The plaintext is returned once, from `POST /api/api-keys` or `POST /api/api-keys/{api_key_id}/rotate`, and never again. Every key has a required `expires`, which must be in the future and no more than 365 days out.
 
-Keys are created, listed, and revoked via `/api/api-keys`, which only accepts a cookie session: a leaked key can't mint successors that outlive its own expiry.
+Keys are created, listed, rotated, and revoked via `/api/api-keys`, which only accepts a cookie session: a leaked key can't mint successors that outlive its own expiry.
+
+Rotating a key issues a successor with the same name and original expiry, and moves the old key's expiry to a caller-chosen time: a window for clients to switch over, or now to cut a leaked key off at once. The old key's expiry can only move earlier, so repeated rotation can't keep a key alive past the 365 day limit.
 
 ## Notifications
 
