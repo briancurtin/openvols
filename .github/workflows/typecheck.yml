@@ -28,5 +28,14 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Create and activate venv
+        run: |
+          uv venv --python 3.14
+          echo "VIRTUAL_ENV=$GITHUB_WORKSPACE/.venv" >> $GITHUB_ENV
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> $GITHUB_PATH
+
+      - name: Install dependencies
+        run: uv sync --locked
+
       - name: Run ty
         run: uv run ty check
