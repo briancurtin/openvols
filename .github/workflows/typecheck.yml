@@ -9,6 +9,8 @@ jobs:
   ty:
     name: ty
     runs-on: ubuntu-slim
+    env:
+      UV_WORKING_DIR: backend
     strategy:
       matrix:
         python-version: ["3.14"]
@@ -26,8 +28,5 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Install tox
-        run: uv tool install tox --with tox-uv
-
       - name: Run ty
-        run: tox -f ty
+        run: uv run ty check
