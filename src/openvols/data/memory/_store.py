@@ -104,10 +104,10 @@ class _UserRepository:
 
         raise data.NotFoundError("StoredUser", email)
 
-    async def _ensure_email_available(self, email: str, exclude_id: int | None = None) -> None:
+    async def _ensure_email_available(self, email: str, exclude_id: int = 0) -> None:
         """Mirror Postgres' users_email_lower_key index, so both backends conflict alike"""
         for user in await self._repository.list():
-            if user.email.lower() == email.lower() and user.id != exclude_id:
+            if user.email.lower() == email.lower() and exclude_id > 0 and user.id != exclude_id:
                 raise data.ConflictError(f"a user with email {email!r} already exists")
 
 
