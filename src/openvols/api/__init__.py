@@ -9,7 +9,7 @@ from openvols import data, notifications, telemetry
 
 
 @contextlib.asynccontextmanager
-async def lifespan(app: fastapi.FastAPI) -> typing.AsyncIterator[None]:
+async def lifespan(app: fastapi.FastAPI) -> typing.AsyncGenerator[None]:
     async with (
         data.create_store(data.DataSettings()) as store,
         notifications.email.create_email_sender(
