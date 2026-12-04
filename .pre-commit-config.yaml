@@ -23,5 +23,7 @@ repos:
     hooks:
       - id: render-openapi
         name: render-openapi
-        entry: scripts/render-openapi
-        language: script
+        entry: uv run --directory backend python ../scripts/render-openapi
+        language: system
+        pass_filenames: false
+        always_run: true
