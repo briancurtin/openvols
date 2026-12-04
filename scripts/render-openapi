@@ -1,9 +1,14 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --directory backend python
 
 import json
+import pathlib
 
 from openvols.api import app
 
+# Resolve relative to this file so the output lands in docs/ regardless of
+# the working directory uv or pre-commit runs us from.
+OUTPUT = pathlib.Path(__file__).resolve().parent.parent / "docs" / "openapi.json"
+
 if __name__ == "__main__":
-    with open("docs/openapi.json", "w") as f:
+    with open(OUTPUT, "w") as f:
         json.dump(app.openapi(), f, indent=2)
