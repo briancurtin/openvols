@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [
     { name = "Brian Curtin", email = "brian.curtin@gmail.com" }
 ]
-requires-python = ">=3.14"
+requires-python = "3.14"
 dependencies = [
     "asyncpg>=0.31.0",
     "black>=26.5.1",
