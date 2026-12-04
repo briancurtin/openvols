@@ -17,17 +17,15 @@ jobs:
       OTEL_SDK_DISABLED: true
       GITHUB_WORKFLOW: true
       UV_WORKING_DIR: backend
-    strategy:
-      matrix:
-        python-version: ["3.14"]
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version-file: "backend/pyproject.toml"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
@@ -36,7 +34,7 @@ jobs:
 
       - name: Create and activate venv
         run: |
-          uv venv --python 3.14
+          uv venv
           echo "VIRTUAL_ENV=$GITHUB_WORKSPACE/.venv" >> $GITHUB_ENV
           echo "$GITHUB_WORKSPACE/.venv/bin" >> $GITHUB_PATH
 
