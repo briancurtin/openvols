@@ -260,9 +260,11 @@ A key is sent as `Authorization: ApiKey <key>`. When that header is present it i
 
 Like sessions, keys are 256 bits of CSPRNG output and Postgres stores only their SHA-256 hash, along with an 8 character `prefix` so a UI can tell keys apart. The plaintext is returned once, from `POST /api/api-keys` or `POST /api/api-keys/{api_key_id}/rotate`, and never again. Every key has a required `expires`, which must be in the future and no more than 365 days out.
 
+Every key also has a `role`, the most it can do, which defaults to `user`. A key can be scoped below its user's highest role but never above it; asking for more is a 403. The role is checked again on every use: a key acts with the lesser of its own role and its user's current highest role, so taking a role away from a user takes it away from their keys too.
+
 Keys are created, listed, rotated, and revoked via `/api/api-keys`, which only accepts a cookie session: a leaked key can't mint successors that outlive its own expiry.
 
-Rotating a key issues a successor with the same name and original expiry, and moves the old key's expiry to a caller-chosen time: a window for clients to switch over, or now to cut a leaked key off at once. The old key's expiry can only move earlier, so repeated rotation can't keep a key alive past the 365 day limit.
+Rotating a key issues a successor with the same name, role, and original expiry, and moves the old key's expiry to a caller-chosen time: a window for clients to switch over, or now to cut a leaked key off at once. The old key's expiry can only move earlier, so repeated rotation can't keep a key alive past the 365 day limit.
 
 ## Notifications
 
