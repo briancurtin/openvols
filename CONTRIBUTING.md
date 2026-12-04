@@ -2,6 +2,8 @@
 
 TODO: lay out env setup details as I build them out
 
+Run `eval $(cat .uv-env)` to prepare your local environment to execute `uv` commands, which point to the `backend` workspace.
+
 ## AI Policy
 
 AI is a tool. Good software is built through good design and good engineering practices. If you can produce that with AI, go for it.

@@ -16,6 +16,7 @@ jobs:
     env:
       OTEL_SDK_DISABLED: true
       GITHUB_WORKFLOW: true
+      UV_WORKING_DIR: backend
     strategy:
       matrix:
         python-version: ["3.14"]
@@ -33,11 +34,17 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Install tox
-        run: uv tool install tox --with tox-uv
+      - name: Create and activate venv
+        run: |
+          uv venv --python 3.14
+          echo "VIRTUAL_ENV=$GITHUB_WORKSPACE/.venv" >> $GITHUB_ENV
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> $GITHUB_PATH
+
+      - name: Install dependencies
+        run: uv sync --locked
 
       - name: Run tests
-        run: tox -f unit -f data -- --cov --cov-report=term --cov-report=json:coverage-head.json
+        run: uv run pytest --cov --cov-report=json:coverage-head.json
 
       - name: Run tests against base branch
         if: github.event_name == 'pull_request'
@@ -46,7 +53,7 @@ jobs:
           git fetch origin "${{ github.event.pull_request.base.ref }}" --depth=1
           git worktree add /tmp/coverage-base "origin/${{ github.event.pull_request.base.ref }}"
           cd /tmp/coverage-base
-          tox -f unit -f data -- --cov --cov-report=json:"${GITHUB_WORKSPACE}/coverage-base.json"
+          uv run pytest --cov --cov-report=json:"${GITHUB_WORKSPACE}/coverage-base.json"
 
       - name: Compare coverage
         if: always()
