@@ -141,6 +141,11 @@ class _RoleRepository:
     async def delete(self, id: int) -> None:
         await self._repository.delete(id)
 
+    async def highest(self, user_id: int) -> models.RoleType:
+        granted = [role.type for role in await self._repository.list() if role.user_id == user_id]
+
+        return max(granted, key=lambda role: role.value, default=models.RoleType.USER)
+
 
 class _LocationRepository:
     """Plain CRUD"""
@@ -392,17 +397,23 @@ class _SessionRepository:
 class _ApiKeyRepository:
     """API keys keyed by key hash; expiry is checked at read time."""
 
-    def __init__(self, users: data.UserRepository):
+    def __init__(self, users: data.UserRepository, roles: data.RoleRepository):
         self._users = users
+        self._roles = roles
         self._items: dict[str, models.StoredApiKey] = {}
 
-    async def create(self, user_id: int, name: str, expires: datetime) -> models.IssuedApiKey:
+    async def create(
+        self, user_id: int, name: str, role: models.RoleType, expires: datetime
+    ) -> models.IssuedApiKey:
         _store._check_api_key_expiry(expires)
         await self._users.get(user_id)
+        _store._check_api_key_role(role, await self._roles.highest(user_id))
 
-        return self._issue(user_id, name, expires)
+        return self._issue(user_id, name, role, expires)
 
-    def _issue(self, user_id: int, name: str, expires: datetime) -> models.IssuedApiKey:
+    def _issue(
+        self, user_id: int, name: str, role: models.RoleType, expires: datetime
+    ) -> models.IssuedApiKey:
         now = datetime.now(UTC)
         key = _tokens.generate_api_key()
         stored = models.StoredApiKey(
@@ -411,6 +422,7 @@ class _ApiKeyRepository:
             updated=now,
             user_id=user_id,
             name=name,
+            role=role,
             prefix=key[: _tokens.API_KEY_PREFIX_LENGTH],
             expires=expires,
         )
@@ -423,7 +435,10 @@ class _ApiKeyRepository:
         if stored is None or stored.expires <= datetime.now(UTC):
             raise data.InvalidApiKeyError
 
-        return stored
+        highest = await self._roles.highest(stored.user_id)
+        role = min(stored.role, highest, key=lambda role: role.value)
+
+        return stored.model_copy(update={"role": role})
 
     async def rotate(self, id: int, expires: datetime) -> models.IssuedApiKey:
         now = datetime.now(UTC)
@@ -441,7 +456,7 @@ class _ApiKeyRepository:
         _store._check_rotation_expiry(expires, old.expires)
         self._items[key_hash] = old.model_copy(update={"expires": expires, "updated": now})
 
-        return self._issue(old.user_id, old.name, old.expires)
+        return self._issue(old.user_id, old.name, old.role, old.expires)
 
     async def list(self) -> builtins.list[models.StoredApiKey]:
         return list(self._items.values())
@@ -491,7 +506,7 @@ class MemoryStore:
             opportunities, self.locations, self.users, self.agreements, self.participants
         )
         self.sessions: data.SessionRepository = _SessionRepository(self.users)
-        self.api_keys: data.ApiKeyRepository = _ApiKeyRepository(self.users)
+        self.api_keys: data.ApiKeyRepository = _ApiKeyRepository(self.users, self.roles)
 
     async def __aenter__(self) -> Self:
         return self

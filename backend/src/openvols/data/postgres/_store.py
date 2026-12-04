@@ -196,7 +196,7 @@ class _RoleRepository:
 
         row = await self._store.pool.fetchrow(
             """INSERT INTO roles (user_id, type)
-               VALUES ($1, $2, $3)
+               VALUES ($1, $2)
                RETURNING *;
             """,
             item.user_id,
@@ -247,6 +247,16 @@ class _RoleRepository:
 
         if result == "DELETE 0":
             raise data.NotFoundError("StoredRole", id)
+
+    async def highest(self, user_id: int) -> models.RoleType:
+        # MAX over no rows is NULL, which is a user with no granted role.
+        highest = await self._store.pool.fetchval(
+            "SELECT COALESCE(MAX(type), $2) FROM roles WHERE user_id = $1;",
+            user_id,
+            models.RoleType.USER.value,
+        )
+
+        return models.RoleType(highest)
 
 
 class _LocationRepository:
@@ -793,23 +803,33 @@ class _SessionRepository:
 class _ApiKeyRepository:
     """API keys keyed by key hash; expiry is enforced in the WHERE clause."""
 
-    _COLUMNS = "id, created, updated, user_id, name, prefix, expires"
+    _COLUMNS = "id, created, updated, user_id, name, role, prefix, expires"
 
     def __init__(self, store: PostgresStore):
         self._store = store
 
-    async def create(self, user_id: int, name: str, expires: datetime) -> models.IssuedApiKey:
+    async def create(
+        self, user_id: int, name: str, role: models.RoleType, expires: datetime
+    ) -> models.IssuedApiKey:
         _store._check_api_key_expiry(expires)
-        await self._store.users.get(user_id)
+
+        # The user lookup is only for its NotFoundError; highest() on an
+        # unknown user would just say USER. gather rather than a TaskGroup so
+        # that NotFoundError reaches the caller bare, not in an ExceptionGroup.
+        _, highest = await asyncio.gather(
+            self._store.users.get(user_id), self._store.roles.highest(user_id)
+        )
+        _store._check_api_key_role(role, highest)
 
         key = _tokens.generate_api_key()
         row = await self._store.pool.fetchrow(
-            f"""INSERT INTO api_keys (user_id, name, prefix, key_hash, expires)
-               VALUES ($1, $2, $3, $4, $5)
+            f"""INSERT INTO api_keys (user_id, name, role, prefix, key_hash, expires)
+               VALUES ($1, $2, $3, $4, $5, $6)
                RETURNING {self._COLUMNS};
             """,
             user_id,
             name,
+            role.value,
             key[: _tokens.API_KEY_PREFIX_LENGTH],
             _tokens.hashed(key),
             expires,
@@ -820,12 +840,21 @@ class _ApiKeyRepository:
         return models.IssuedApiKey(key=key, **dict(row))
 
     async def get(self, key: str) -> models.StoredApiKey:
+        # The role is capped by the user's current roles in the same query,
+        # rather than a second round trip on every API key request.
         row = await self._store.pool.fetchrow(
-            f"""SELECT {self._COLUMNS}
-               FROM api_keys
-               WHERE key_hash = $1 AND expires > NOW();
+            """SELECT k.id, k.created, k.updated, k.user_id, k.name, k.prefix, k.expires,
+                      LEAST(
+                          k.role,
+                          COALESCE(
+                              (SELECT MAX(r.type) FROM roles r WHERE r.user_id = k.user_id), $2
+                          )
+                      ) AS role
+               FROM api_keys k
+               WHERE k.key_hash = $1 AND k.expires > NOW();
             """,
             _tokens.hashed(key),
+            models.RoleType.USER.value,
         )
 
         if row is None:
@@ -840,7 +869,7 @@ class _ApiKeyRepository:
             # Locks the old key so two concurrent rotations can't both read its
             # original expiry and each issue a successor.
             old = await conn.fetchrow(
-                """SELECT user_id, name, expires
+                """SELECT user_id, name, role, expires
                    FROM api_keys
                    WHERE id = $1 AND expires > NOW()
                    FOR UPDATE;
@@ -856,12 +885,13 @@ class _ApiKeyRepository:
             # Sequential, not gathered: one connection runs one query at a time.
             await conn.execute("UPDATE api_keys SET expires = $1 WHERE id = $2;", expires, id)
             row = await conn.fetchrow(
-                f"""INSERT INTO api_keys (user_id, name, prefix, key_hash, expires)
-                   VALUES ($1, $2, $3, $4, $5)
+                f"""INSERT INTO api_keys (user_id, name, role, prefix, key_hash, expires)
+                   VALUES ($1, $2, $3, $4, $5, $6)
                    RETURNING {self._COLUMNS};
                 """,
                 old["user_id"],
                 old["name"],
+                old["role"],
                 key[: _tokens.API_KEY_PREFIX_LENGTH],
                 _tokens.hashed(key),
                 old["expires"],

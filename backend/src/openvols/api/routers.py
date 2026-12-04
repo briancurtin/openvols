@@ -402,7 +402,7 @@ async def create_api_key(
     Mint an API key. The response carries the plaintext `key`; it is never
     shown again, as only its hash is stored.
     """
-    return await store.api_keys.create(session.user_id, api_key.name, api_key.expires)
+    return await store.api_keys.create(session.user_id, api_key.name, api_key.role, api_key.expires)
 
 
 @app.get("/api/api-keys", response_model=openvols.models.ListStoredApiKeys)

@@ -48,4 +48,11 @@ async def handle_invalid_expiration(
     return fastapi.responses.JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
+@app.exception_handler(data.InsufficientRoleError)
+async def handle_insufficient_role(
+    request: fastapi.Request, exc: data.InsufficientRoleError
+) -> fastapi.responses.JSONResponse:
+    return fastapi.responses.JSONResponse(status_code=403, content={"detail": str(exc)})
+
+
 import openvols.api.routers  # noqa: E402,F401  (registers routes on `app`)

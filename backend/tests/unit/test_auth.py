@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import fastapi.testclient
 import pytest
 
-from openvols import data
+from openvols import data, models
 from openvols.api import auth, routers
 
 
@@ -181,6 +181,7 @@ def test_create_api_key_returns_key_once(logged_in, api_key, user_id):
     assert api_key["prefix"] == api_key["key"][:8]
     assert api_key["user_id"] == user_id
     assert api_key["name"] == "cia"
+    assert api_key["role"] == models.RoleType.USER.value
 
     listed = logged_in.get("/api/api-keys").json()["api_keys"]
 
@@ -270,6 +271,26 @@ def test_create_api_key_with_out_of_range_expiry_is_422(logged_in, days):
     response = logged_in.post("/api/api-keys", json={"name": "bad", "expires": _expires(days)})
 
     assert response.status_code == 422
+
+
+def test_create_api_key_above_users_role_is_403(logged_in):
+    body = {"name": "escalate", "role": models.RoleType.ADMIN.value, "expires": _expires()}
+
+    response = logged_in.post("/api/api-keys", json=body)
+
+    assert response.status_code == 403
+
+
+def test_create_api_key_with_held_role(logged_in, user_id):
+    role = {"user_id": user_id, "type": models.RoleType.MANAGER.value}
+
+    assert logged_in.post("/api/roles", json=role).status_code == 200
+
+    body = {"name": "manager", "role": models.RoleType.MANAGER.value, "expires": _expires()}
+    response = logged_in.post("/api/api-keys", json=body)
+
+    assert response.status_code == 201
+    assert response.json()["role"] == models.RoleType.MANAGER.value
 
 
 def test_create_api_key_requires_name(logged_in):
