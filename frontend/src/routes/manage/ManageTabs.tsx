@@ -11,6 +11,7 @@ export function ManageTabs() {
     <nav className="tabs">
       <NavLink to="/manage/opportunities">Opportunities</NavLink>
       {hasRole(me.data, RoleTypes.ADMIN) && <NavLink to="/manage/locations">Locations</NavLink>}
+      {hasRole(me.data, RoleTypes.SUPER_ADMIN) && <NavLink to="/manage/people">People</NavLink>}
     </nav>
   );
 }

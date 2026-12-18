@@ -26,9 +26,8 @@ npm run dev
 Magic-link emails aren't sent yet (issue #57). In development, the "Check your email"
 page links straight to `/auth/validate` so you can sign in as the address you entered.
 
-Only a super admin can grant roles. Sign in as the bootstrap admin and grant one with
-that session, e.g. `POST /api/roles {"user_id": <id>, "type": 1}` for a manager. See
-`CONTRIBUTING.md` for a seeding script.
+Only a super admin can grant roles. Sign in as the bootstrap admin and use
+**Manage → People** to grant or revoke them. See `CONTRIBUTING.md` for a seeding script.
 
 ## Scripts
 

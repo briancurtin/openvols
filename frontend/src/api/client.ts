@@ -19,6 +19,7 @@ export type StoredOpportunity = Schemas["StoredOpportunity"];
 export type StoredParticipant = Schemas["StoredParticipant"];
 export type ParticipantCount = Schemas["ParticipantCount"];
 export type RoleType = Schemas["RoleType"];
+export type StoredRole = Schemas["StoredRole"];
 
 export const RoleTypes = { USER: 0, MANAGER: 1, ADMIN: 2, SUPER_ADMIN: 99 } as const;
 
