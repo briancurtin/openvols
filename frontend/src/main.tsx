@@ -10,6 +10,7 @@ import { Layout } from "./components/Layout";
 import { ManageLocations, LocationFormPage } from "./routes/manage/Locations";
 import { ManageOpportunities } from "./routes/manage/Opportunities";
 import { OpportunityFormPage } from "./routes/manage/OpportunityForm";
+import { ManagePeople } from "./routes/manage/People";
 import { Opportunities } from "./routes/Opportunities";
 import { OpportunityDetail } from "./routes/OpportunityDetail";
 import { Profile } from "./routes/Profile";
@@ -69,6 +70,10 @@ const router = createBrowserRouter([
           { path: "locations", element: <Admin page={<ManageLocations />} /> },
           { path: "locations/new", element: <Admin page={<LocationFormPage />} /> },
           { path: "locations/:id/edit", element: <Admin page={<LocationFormPage />} /> },
+          {
+            path: "people",
+            element: <Gate minimum={RoleTypes.SUPER_ADMIN} page={<ManagePeople />} />,
+          },
         ],
       },
       { path: "*", element: <p>Page not found.</p> },

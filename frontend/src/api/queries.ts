@@ -13,6 +13,7 @@ import {
   type CurrentUser,
   type Location,
   type Opportunity,
+  type RoleType,
   type User,
 } from "./client";
 
@@ -24,6 +25,7 @@ export const keys = {
   opportunities: ["opportunities"] as const,
   opportunity: (id: number) => ["opportunities", id] as const,
   participants: ["participants"] as const,
+  roles: ["roles"] as const,
 };
 
 // ---- Auth ----
@@ -106,6 +108,48 @@ export function useUsers() {
   return useQuery({
     queryKey: keys.users,
     queryFn: async () => (await unwrap(api.GET("/api/users"))).users ?? [],
+  });
+}
+
+// ---- Roles ----
+
+/**
+ * Role grants. Admins and above get everyone's; anyone else gets only their
+ * own, so only call this for everyone from super admin pages.
+ */
+export function useRoles() {
+  return useQuery({
+    queryKey: keys.roles,
+    queryFn: async () => (await unwrap(api.GET("/api/roles"))).roles ?? [],
+  });
+}
+
+export function useGrantRole() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (role: { user_id: number; type: RoleType }) =>
+      unwrap(api.POST("/api/roles", { body: role })),
+    // The grant may be the caller's own, which changes what the UI offers.
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: keys.roles }),
+        client.invalidateQueries({ queryKey: keys.me }),
+      ]),
+  });
+}
+
+export function useRevokeRole() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: number) =>
+      unwrap(api.DELETE("/api/roles/{role_id}", { params: { path: { role_id: id } } })),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: keys.roles }),
+        client.invalidateQueries({ queryKey: keys.me }),
+      ]),
   });
 }
 
