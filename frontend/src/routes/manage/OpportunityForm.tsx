@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import type { Opportunity, StoredOpportunity, StoredUser } from "../../api/client";
+import { RoleTypes, type Opportunity, type StoredOpportunity, type StoredUser } from "../../api/client";
 import {
   useLocations,
   useMe,
@@ -17,6 +17,7 @@ import {
   TextAreaField,
   TextField,
 } from "../../components/forms";
+import { hasRole } from "../../auth";
 import { fromInputValue, toInputValue } from "../../lib/dates";
 import { roster } from "../../lib/participants";
 import { ManageTabs } from "./ManageTabs";
@@ -91,6 +92,7 @@ function OpportunityForm({ id, initial }: { id?: number; initial: Opportunity })
   const [form, setForm] = useState<Opportunity>(() => toOpportunity(initial));
   const locations = useLocations();
   const users = useUsers();
+  const me = useMe();
   const save = useSaveOpportunity();
   const navigate = useNavigate();
   const errors = fieldErrors(save.error);
@@ -148,7 +150,12 @@ function OpportunityForm({ id, initial }: { id?: number; initial: Opportunity })
         </select>
         {locations.data?.length === 0 && (
           <small className="muted">
-            No locations yet. <Link to="/manage/locations/new">Add one first.</Link>
+            No locations yet.{" "}
+            {hasRole(me.data, RoleTypes.ADMIN) ? (
+              <Link to="/manage/locations/new">Add one first.</Link>
+            ) : (
+              "Ask an admin to add one."
+            )}
           </small>
         )}
         {errors.location_id && <small className="error">{errors.location_id}</small>}

@@ -1,7 +1,8 @@
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 
+import { RoleTypes } from "../api/client";
 import { useMe, useSignOut } from "../api/queries";
-import { isManager } from "../auth";
+import { hasRole } from "../auth";
 
 export function Layout() {
   const me = useMe();
@@ -18,7 +19,7 @@ export function Layout() {
           <NavLink to="/" end>
             Opportunities
           </NavLink>
-          {isManager(me.data) && <NavLink to="/manage/opportunities">Manage</NavLink>}
+          {hasRole(me.data, RoleTypes.MANAGER) && <NavLink to="/manage/opportunities">Manage</NavLink>}
           {me.data ? (
             <>
               <NavLink to="/profile">{me.data.first_name}</NavLink>

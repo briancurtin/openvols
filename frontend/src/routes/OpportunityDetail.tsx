@@ -1,6 +1,11 @@
 import { Link, useLocation as useRouterLocation, useParams } from "react-router";
 
-import type { CurrentUser, StoredOpportunity, StoredParticipant } from "../api/client";
+import {
+  RoleTypes,
+  type CurrentUser,
+  type StoredOpportunity,
+  type StoredParticipant,
+} from "../api/client";
 import {
   useCancelParticipant,
   useLocation,
@@ -9,7 +14,7 @@ import {
   useParticipants,
   useRegister,
 } from "../api/queries";
-import { isManager } from "../auth";
+import { hasRole } from "../auth";
 import { CapacityBadge } from "../components/CapacityBadge";
 import { ErrorMessage } from "../components/forms";
 import { formatRange } from "../lib/dates";
@@ -70,7 +75,7 @@ export function OpportunityDetail() {
         </>
       )}
 
-      {isManager(me.data) && (
+      {hasRole(me.data, RoleTypes.MANAGER) && (
         <p>
           <Link to={`/manage/opportunities/${o.id}/edit`}>Edit this opportunity</Link>
         </p>
