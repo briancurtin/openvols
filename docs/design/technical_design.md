@@ -179,31 +179,33 @@ Unauthenticated:
 Authenticated:
   - GET /api/auth/me
     - Role: user
-    - The caller's user, plus `role`, their highest granted role
+    - The caller's user, plus `role`, the role this request acts with (see [Roles](#roles))
   - GET /api/users
     - Role: manager
   - GET /api/users/{user_id}
     - Role: manager
   - PATCH /api/users/{user_id}
-    - Role: user
+    - Role: user for their own, admin for anyone's
   - DELETE /api/users/{user_id}
-    - Role: user
+    - Role: user for their own, admin for anyone's
   - GET /api/roles
-    - Role: user
+    - Role: user sees only their own roles, admin sees all
   - POST /api/roles
     - Role: super_admin
   - GET /api/roles/{role_id}
-    - Role: user
+    - Role: user for their own (anyone else's is a 404), admin for anyone's
   - PATCH /api/roles/{role_id}
     - Role: super_admin
   - DELETE /api/roles/{role_id}
     - Role: super_admin
+    - Takes effect on the user's sessions and API keys at their next request
   - POST /api/locations
     - Role: admin
   - PATCH /api/locations/{location_id}
     - Role: admin
   - DELETE /api/locations/{location_id}
     - Role: admin
+    - Not currently implemented
   - GET /api/agreements
     - Role: manager
   - POST /api/agreements
@@ -214,37 +216,41 @@ Authenticated:
     - Role: admin
   - DELETE /api/agreements/{agreement_id}
     - Role: admin
+    - Not currently implemented
   - POST /api/opportunities
     - Role: manager
   - PATCH /api/opportunities/{opportunity_id}
     - Role: manager
   - DELETE /api/opportunities/{opportunity_id}
     - Role: manager
+    - Not currently implemented
   - GET /api/participants
     - Role: user sees restricted data, no last names, no contact info
     - Role: manager sees full response shape
   - GET /api/participants/{participant_id}
     - Role: manager
+  - POST /api/participants
+    - Role: user registering themselves, manager registering anyone
   - PATCH /api/participants/{participant_id}
-    - Role: user
+    - Role: manager
+    - Not user: the body carries `approved`, which would let a user skip the
+      waitlist. Users change their participation through `/cancel`.
   - DELETE /api/participants/{participant_id}
     - Role: user
+    - Not currently implemented: deleting an approved participant has to
+      promote the next waitlisted one
   - POST /api/participants/{participant_id}/cancel
-    - Role: user
+    - Role: user for their own registration, manager for anyone's
   - POST /api/api-keys
     - Role: admin, cookie session only
-    - Not currently role-gated, see https://github.com/briancurtin/openvols/issues/66
   - GET /api/api-keys
     - Role: admin, cookie session only
     - Lists every user's keys, never the key itself
-    - Not currently role-gated, see https://github.com/briancurtin/openvols/issues/66
   - DELETE /api/api-keys/{api_key_id}
     - Role: admin, cookie session only
-    - Not currently role-gated, see https://github.com/briancurtin/openvols/issues/66
   - POST /api/api-keys/{api_key_id}/rotate
     - Role: admin, cookie session only
     - Moves the old key's expiry to the given time (never later) and returns a new key
-    - Not currently role-gated, see https://github.com/briancurtin/openvols/issues/66
   - POST /api/participants/{participant_id}/approve
     - Role: manager
     - Not currently implemented, see https://github.com/briancurtin/openvols/issues/67

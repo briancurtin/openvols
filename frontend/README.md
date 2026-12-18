@@ -11,9 +11,11 @@ Requires Node 22+.
 
 ```sh
 # Terminal 1: the API (in-memory store by default). The session cookie is Secure
-# by default, which plain-http development can't send back.
+# by default, which plain-http development can't send back. The bootstrap email
+# becomes a super admin at startup.
 cd backend
-OPENVOLS_API_COOKIE_SECURE=false UVICORN_RELOAD=1 uv run openvols-api
+OPENVOLS_API_COOKIE_SECURE=false OPENVOLS_API_BOOTSTRAP_ADMIN_EMAIL=admin@example.org \
+UVICORN_RELOAD=1 uv run openvols-api
 
 # Terminal 2: the UI at http://localhost:5173
 cd frontend
@@ -24,9 +26,9 @@ npm run dev
 Magic-link emails aren't sent yet (issue #57). In development, the "Check your email"
 page links straight to `/auth/validate` so you can sign in as the address you entered.
 
-To make someone a manager, sign in as them and grant a role with their session, e.g.
-`POST /api/roles {"user_id": <id>, "type": 1}`. Roles aren't enforced server-side yet
-(issue #66).
+Only a super admin can grant roles. Sign in as the bootstrap admin and grant one with
+that session, e.g. `POST /api/roles {"user_id": <id>, "type": 1}` for a manager. See
+`CONTRIBUTING.md` for a seeding script.
 
 ## Scripts
 

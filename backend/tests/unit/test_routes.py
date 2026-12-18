@@ -4,9 +4,12 @@ The client fixture runs the app's lifespan so each test gets a fresh, empty
 MemoryStore -- state never leaks between tests.
 """
 
+import itertools
+
 import fastapi.testclient
 import pytest
 
+from openvols import models
 from openvols.api import auth, routers
 
 _LOGIN_USER_BODY = {
@@ -20,14 +23,21 @@ _LOGIN_USER_BODY = {
 
 
 @pytest.fixture
-def client():
-    """An authenticated client: every protected route needs a session to test past it."""
+def client(monkeypatch):
+    """
+    A client signed in as the bootstrap super admin, so CRUD coverage can reach
+    every route. Gating is covered by the role tests at the end of this module.
+    """
+    monkeypatch.setenv("OPENVOLS_API_BOOTSTRAP_ADMIN_EMAIL", _LOGIN_USER_BODY["email"])
+    auth.settings.cache_clear()
+
     # https base_url: the default Secure cookie policy means httpx's cookie
     # jar won't echo the cookie back on a later request over plain http.
     with fastapi.testclient.TestClient(routers.app, base_url="https://testserver") as client:
-        client.post("/api/users", json=_LOGIN_USER_BODY)
         client.get("/api/auth/validate", params={"token": _LOGIN_USER_BODY["email"]})
         yield client
+
+    auth.settings.cache_clear()
 
 
 @pytest.fixture
@@ -173,6 +183,9 @@ def test_list(client, resource, body_fixture):
     if resource == "users":
         # The client fixture's login user is already in the store.
         assert [u["email"] for u in response.json()["users"]] == [_LOGIN_USER_BODY["email"]]
+    elif resource == "roles":
+        # As is their bootstrapped super admin role.
+        assert [r["type"] for r in response.json()["roles"]] == [SUPER_ADMIN.value]
     else:
         assert response.json() == {resource: []}
 
@@ -321,39 +334,101 @@ def test_login(client):
 # /api/auth/validate's cookie-issuing behavior is covered in tests/unit/test_auth.py.
 
 
-# ---- Session enforcement (#72) -----------------------------------------------
-# Every route the TDD marks authenticated must 401 without a session. Bodies
-# don't matter here -- require_session runs before the handler ever sees one --
-# so a placeholder id is enough for the path-parameter routes.
+# ---- Route gates (#66) ------------------------------------------------------
+# Every route the TDD marks authenticated, with the least role it takes. Each
+# must 401 without credentials, 403 one tier below its role, and get past the
+# gate at it. Bodies and ids don't matter for that -- the gate runs before the
+# handler ever sees them -- so a placeholder id is enough. Routes that also
+# check ownership are covered with real resources further down.
 
-PROTECTED_ROUTES = [
-    ("GET", "/api/users"),
-    ("GET", "/api/users/1"),
-    ("PATCH", "/api/users/1"),
-    ("DELETE", "/api/users/1"),
-    ("POST", "/api/roles"),
-    ("GET", "/api/roles"),
-    ("GET", "/api/roles/1"),
-    ("PATCH", "/api/roles/1"),
-    ("POST", "/api/locations"),
-    ("PATCH", "/api/locations/1"),
-    ("POST", "/api/agreements"),
-    ("GET", "/api/agreements"),
-    ("GET", "/api/agreements/1"),
-    ("PATCH", "/api/agreements/1"),
-    ("POST", "/api/opportunities"),
-    ("PATCH", "/api/opportunities/1"),
-    ("GET", "/api/participants/1"),
-    ("PATCH", "/api/participants/1"),
-    ("POST", "/api/participants/1/cancel"),
+USER, MANAGER, ADMIN, SUPER_ADMIN = models.RoleType
+
+GATED_ROUTES = [
+    ("GET", "/api/users", MANAGER),
+    ("GET", "/api/users/1", MANAGER),
+    ("PATCH", "/api/users/1", USER),
+    ("DELETE", "/api/users/1", USER),
+    ("POST", "/api/roles", SUPER_ADMIN),
+    ("GET", "/api/roles", USER),
+    ("GET", "/api/roles/1", USER),
+    ("PATCH", "/api/roles/1", SUPER_ADMIN),
+    ("DELETE", "/api/roles/1", SUPER_ADMIN),
+    ("POST", "/api/locations", ADMIN),
+    ("PATCH", "/api/locations/1", ADMIN),
+    ("POST", "/api/agreements", ADMIN),
+    ("GET", "/api/agreements", MANAGER),
+    ("GET", "/api/agreements/1", USER),
+    ("PATCH", "/api/agreements/1", ADMIN),
+    ("POST", "/api/opportunities", MANAGER),
+    ("PATCH", "/api/opportunities/1", MANAGER),
+    ("POST", "/api/participants", USER),
+    ("GET", "/api/participants/1", MANAGER),
+    ("PATCH", "/api/participants/1", MANAGER),
+    ("POST", "/api/participants/1/cancel", USER),
+    ("POST", "/api/api-keys", ADMIN),
+    ("GET", "/api/api-keys", ADMIN),
+    ("POST", "/api/api-keys/1/rotate", ADMIN),
+    ("DELETE", "/api/api-keys/1", ADMIN),
 ]
 
+_ELEVATED_ROUTES = [route for route in GATED_ROUTES if route[2] is not USER]
+_BELOW = {MANAGER: USER, ADMIN: MANAGER, SUPER_ADMIN: ADMIN}
 
-@pytest.mark.parametrize("method, path", PROTECTED_ROUTES)
-def test_requires_session(anonymous_client, method, path):
+
+@pytest.fixture
+def sign_in_as(client):
+    """Switch `client` to a new user holding `role`, returning their id."""
+    store = routers.app.state.store
+    emails = (f"user{n}@example.org" for n in itertools.count())
+
+    async def sign_in(role: models.RoleType) -> int:
+        user = await store.users.create(
+            models.User(
+                first_name="Test",
+                last_name="User",
+                email=next(emails),
+                email_reminders=False,
+                phone_reminders=False,
+            )
+        )
+
+        if role is not USER:
+            await store.roles.create(models.Role(user_id=user.id, type=role))
+
+        session = await store.sessions.create(user.id)
+        # Cleared first: the jar would otherwise send the super admin's cookie too.
+        client.cookies.clear()
+        client.cookies.set(auth.COOKIE_NAME, session.token)
+
+        return user.id
+
+    return sign_in
+
+
+@pytest.mark.parametrize("method, path, role", GATED_ROUTES)
+def test_requires_authentication(anonymous_client, method, path, role):
     response = anonymous_client.request(method, path, json={})
 
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize("method, path, role", _ELEVATED_ROUTES)
+async def test_below_role_is_403(client, sign_in_as, method, path, role):
+    await sign_in_as(_BELOW[role])
+
+    response = client.request(method, path, json={})
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize("method, path, role", _ELEVATED_ROUTES)
+async def test_role_passes_gate(client, sign_in_as, method, path, role):
+    await sign_in_as(role)
+
+    response = client.request(method, path, json={})
+
+    # Past the gate, a placeholder body or id fails validation or lookup.
+    assert response.status_code not in (401, 403)
 
 
 def test_garbage_cookie_is_401(anonymous_client):
@@ -368,6 +443,161 @@ def test_public_route_works_for_anonymous_client(anonymous_client):
     response = anonymous_client.get("/api/opportunities")
 
     assert response.status_code == 200
+
+
+# ---- Ownership: a user's own resources, or an elevated role ------------------
+
+
+async def test_user_updates_own_profile(client, sign_in_as, user_body):
+    user_id = await sign_in_as(USER)
+    body = {**user_body, "email": "renamed@example.org"}
+
+    response = client.patch(f"/api/users/{user_id}", json=body)
+
+    assert response.status_code == 200
+
+
+async def test_user_cannot_update_another_user(client, sign_in_as, user_id, user_body):
+    await sign_in_as(MANAGER)
+
+    response = client.patch(f"/api/users/{user_id}", json=user_body)
+
+    assert response.status_code == 403
+
+
+async def test_admin_updates_another_user(client, sign_in_as, user_id, user_body):
+    await sign_in_as(ADMIN)
+
+    response = client.patch(f"/api/users/{user_id}", json=user_body)
+
+    assert response.status_code == 200
+
+
+async def test_user_cannot_delete_another_user(client, sign_in_as, user_id):
+    await sign_in_as(MANAGER)
+
+    response = client.delete(f"/api/users/{user_id}")
+
+    assert response.status_code == 403
+
+
+@pytest.fixture
+def opportunity_id(client, opportunity_body):
+    return client.post("/api/opportunities", json=opportunity_body).json()["id"]
+
+
+async def test_user_registers_self(client, sign_in_as, opportunity_id):
+    user_id = await sign_in_as(USER)
+    body = {"user_id": user_id, "opportunity_id": opportunity_id}
+
+    response = client.post("/api/participants", json=body)
+
+    assert response.status_code == 200
+
+
+async def test_user_cannot_register_another_user(client, sign_in_as, user_id, opportunity_id):
+    await sign_in_as(USER)
+    body = {"user_id": user_id, "opportunity_id": opportunity_id}
+
+    response = client.post("/api/participants", json=body)
+
+    assert response.status_code == 403
+
+
+async def test_manager_registers_another_user(client, sign_in_as, user_id, opportunity_id):
+    await sign_in_as(MANAGER)
+    body = {"user_id": user_id, "opportunity_id": opportunity_id}
+
+    response = client.post("/api/participants", json=body)
+
+    assert response.status_code == 200
+
+
+async def test_user_cancels_own_registration(client, sign_in_as, opportunity_id):
+    user_id = await sign_in_as(USER)
+    body = {"user_id": user_id, "opportunity_id": opportunity_id}
+    participant = client.post("/api/participants", json=body).json()
+
+    response = client.post(f"/api/participants/{participant['id']}/cancel")
+
+    assert response.status_code == 200
+    assert response.json()["cancelled"] is True
+
+
+async def test_user_cannot_cancel_another_registration(client, sign_in_as, registered_participant):
+    await sign_in_as(USER)
+
+    response = client.post(f"/api/participants/{registered_participant['id']}/cancel")
+
+    assert response.status_code == 403
+
+
+async def test_manager_cancels_another_registration(client, sign_in_as, registered_participant):
+    await sign_in_as(MANAGER)
+
+    response = client.post(f"/api/participants/{registered_participant['id']}/cancel")
+
+    assert response.status_code == 200
+
+
+async def test_user_cannot_approve_own_registration(client, sign_in_as, opportunity_id):
+    user_id = await sign_in_as(USER)
+    body = {"user_id": user_id, "opportunity_id": opportunity_id}
+    participant = client.post("/api/participants", json=body).json()
+
+    response = client.patch(
+        f"/api/participants/{participant['id']}", json={**participant, "approved": True}
+    )
+
+    assert response.status_code == 403
+
+
+# ---- Roles visibility -----------------------------------------------------------
+
+
+@pytest.fixture
+def other_role(client, user_id):
+    """A role belonging to someone other than whoever signs in next."""
+    return client.post("/api/roles", json={"user_id": user_id, "type": MANAGER.value}).json()
+
+
+async def test_user_lists_only_own_roles(client, sign_in_as, other_role):
+    user_id = await sign_in_as(MANAGER)
+
+    roles = client.get("/api/roles").json()["roles"]
+
+    assert [role["user_id"] for role in roles] == [user_id]
+
+
+async def test_user_cannot_see_another_users_role(client, sign_in_as, other_role):
+    await sign_in_as(MANAGER)
+
+    response = client.get(f"/api/roles/{other_role['id']}")
+
+    assert response.status_code == 404
+
+
+async def test_admin_lists_every_role(client, sign_in_as, other_role):
+    await sign_in_as(ADMIN)
+
+    roles = client.get("/api/roles").json()["roles"]
+
+    assert other_role["id"] in [role["id"] for role in roles]
+
+
+async def test_admin_sees_another_users_role(client, sign_in_as, other_role):
+    await sign_in_as(ADMIN)
+
+    response = client.get(f"/api/roles/{other_role['id']}")
+
+    assert response.status_code == 200
+
+
+def test_delete_role_revokes_it(client, user_id, other_role):
+    response = client.delete(f"/api/roles/{other_role['id']}")
+
+    assert response.status_code == 204
+    assert client.get(f"/api/roles/{other_role['id']}").status_code == 404
 
 
 # liveness/readiness

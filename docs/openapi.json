@@ -387,6 +387,7 @@
     "/api/roles": {
       "get": {
         "summary": "List Roles",
+        "description": "Every role for an admin; otherwise only the caller's own, so users can't list admins.",
         "operationId": "list_roles_api_roles_get",
         "responses": {
           "200": {
@@ -542,6 +543,45 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Role",
+        "description": "Revoke a role. Takes effect on the user's sessions and API keys at their next request.",
+        "operationId": "delete_role_api_roles__role_id__delete",
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "role_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Role Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -1091,7 +1131,15 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ]
       }
     },
     "/api/participants/{participant_id}": {
