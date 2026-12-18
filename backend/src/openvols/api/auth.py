@@ -30,12 +30,10 @@ __all__ = (
     "Authenticated",
     "AuthenticatedDependency",
     "ManagerDependency",
-    "SessionDependency",
     "SuperAdminDependency",
     "clear_session_cookie",
     "require_authentication",
     "require_role",
-    "require_session",
     "require_session_authentication",
     "set_session_cookie",
     "settings",
@@ -123,29 +121,6 @@ def _unauthorized() -> fastapi.HTTPException:
     )
 
 
-async def require_session(
-    store: dependencies.StoreDependency,
-    token: typing.Annotated[str | None, fastapi.Security(_session_cookie)] = None,
-) -> models.StoredSession:
-    """
-    A cookie session, and only a cookie session.
-
-    Used directly by routes that must not be reachable with an API key, such
-    as minting API keys: a leaked key must not be able to mint its own
-    successors and outlive its expiry.
-    """
-    if token is None:
-        raise _unauthorized()
-
-    try:
-        return await store.sessions.get(token)
-    except data.InvalidSessionError:
-        raise _unauthorized() from None
-
-
-SessionDependency = typing.Annotated[models.StoredSession, fastapi.Depends(require_session)]
-
-
 @dataclasses.dataclass(frozen=True)
 class Authenticated:
     """
@@ -178,8 +153,20 @@ async def require_session_authentication(
     store: dependencies.StoreDependency,
     token: typing.Annotated[str | None, fastapi.Security(_session_cookie)] = None,
 ) -> Authenticated:
-    """A cookie session, and only a cookie session, with its user's role."""
-    session = await require_session(store, token)
+    """
+    A cookie session, and only a cookie session, with its user's role.
+
+    Behind routes that must not be reachable with an API key, such as minting
+    API keys: a leaked key must not be able to mint its own successors and
+    outlive its expiry.
+    """
+    if token is None:
+        raise _unauthorized()
+
+    try:
+        session = await store.sessions.get(token)
+    except data.InvalidSessionError:
+        raise _unauthorized() from None
 
     return Authenticated(
         user_id=session.user_id,

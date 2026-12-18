@@ -171,9 +171,9 @@ def test_me_returns_the_session_user(client, user_id):
     assert me["role"] == models.RoleType.USER.value
 
 
-def test_me_reports_highest_granted_role(client, user_id):
+async def test_me_reports_highest_granted_role(client, store, user_id):
     client.get("/api/auth/validate", params={"token": "jane@example.org"})
-    client.post("/api/roles", json={"user_id": user_id, "type": models.RoleType.MANAGER.value})
+    await _grant(store, user_id, models.RoleType.MANAGER)
 
     response = client.get("/api/auth/me")
 
@@ -203,7 +203,9 @@ def _expires(days: int = 30) -> str:
 
 
 @pytest.fixture
-def logged_in(client, user_id):
+async def logged_in(client, store, user_id):
+    """Signed in as an admin: managing API keys takes the admin role."""
+    await _grant(store, user_id, models.RoleType.ADMIN)
     client.get("/api/auth/validate", params={"token": "jane@example.org"})
 
     return client
@@ -234,7 +236,7 @@ def test_create_api_key_returns_key_once(logged_in, api_key, user_id):
 def test_api_key_reaches_protected_route_without_cookie(client, api_key):
     client.cookies.clear()
 
-    response = client.get("/api/users", headers={"Authorization": f"ApiKey {api_key['key']}"})
+    response = client.get("/api/roles", headers={"Authorization": f"ApiKey {api_key['key']}"})
 
     assert response.status_code == 200
 
@@ -251,7 +253,7 @@ def test_me_with_api_key(client, api_key, user_id):
 def test_api_key_scheme_is_case_insensitive(client, api_key):
     client.cookies.clear()
 
-    response = client.get("/api/users", headers={"Authorization": f"apikey {api_key['key']}"})
+    response = client.get("/api/roles", headers={"Authorization": f"apikey {api_key['key']}"})
 
     assert response.status_code == 200
 
@@ -264,14 +266,14 @@ def test_bad_authorization_header_is_401(client, api_key, authorization):
     client.cookies.clear()
     header = authorization.format(key=api_key["key"])
 
-    response = client.get("/api/users", headers={"Authorization": header})
+    response = client.get("/api/roles", headers={"Authorization": header})
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "ApiKey"
 
 
 def test_invalid_api_key_does_not_fall_back_to_cookie(logged_in, api_key):
-    response = logged_in.get("/api/users", headers={"Authorization": "ApiKey ov_not-a-real-key"})
+    response = logged_in.get("/api/roles", headers={"Authorization": "ApiKey ov_not-a-real-key"})
 
     assert response.status_code == 401
 
@@ -282,7 +284,7 @@ def test_revoked_api_key_is_401(logged_in, api_key):
     assert response.status_code == 204
 
     logged_in.cookies.clear()
-    response = logged_in.get("/api/users", headers={"Authorization": f"ApiKey {api_key['key']}"})
+    response = logged_in.get("/api/roles", headers={"Authorization": f"ApiKey {api_key['key']}"})
 
     assert response.status_code == 401
 
@@ -293,12 +295,16 @@ def test_delete_unknown_api_key_is_404(logged_in):
     assert response.status_code == 404
 
 
-def test_api_key_cannot_manage_api_keys(logged_in, api_key):
+def test_api_key_cannot_manage_api_keys(logged_in):
+    # Even a key holding the admin role: the routes take a cookie session.
+    body = {"name": "admin", "role": models.RoleType.ADMIN.value, "expires": _expires()}
+    api_key = logged_in.post("/api/api-keys", json=body).json()
+
     logged_in.cookies.clear()
     logged_in.headers["Authorization"] = f"ApiKey {api_key['key']}"
 
     # The key itself works, so the 401s below are about the routes.
-    assert logged_in.get("/api/users").status_code == 200
+    assert logged_in.get("/api/roles").status_code == 200
 
     create = logged_in.post("/api/api-keys", json={"name": "x", "expires": _expires()})
     listing = logged_in.get("/api/api-keys")
@@ -325,23 +331,27 @@ def test_create_api_key_with_out_of_range_expiry_is_422(logged_in, days):
 
 
 def test_create_api_key_above_users_role_is_403(logged_in):
-    body = {"name": "escalate", "role": models.RoleType.ADMIN.value, "expires": _expires()}
+    body = {"name": "escalate", "role": models.RoleType.SUPER_ADMIN.value, "expires": _expires()}
 
     response = logged_in.post("/api/api-keys", json=body)
 
     assert response.status_code == 403
 
 
-def test_create_api_key_with_held_role(logged_in, user_id):
-    role = {"user_id": user_id, "type": models.RoleType.MANAGER.value}
-
-    assert logged_in.post("/api/roles", json=role).status_code == 200
-
-    body = {"name": "manager", "role": models.RoleType.MANAGER.value, "expires": _expires()}
+def test_create_api_key_with_held_role(logged_in):
+    body = {"name": "admin", "role": models.RoleType.ADMIN.value, "expires": _expires()}
     response = logged_in.post("/api/api-keys", json=body)
 
     assert response.status_code == 201
-    assert response.json()["role"] == models.RoleType.MANAGER.value
+    assert response.json()["role"] == models.RoleType.ADMIN.value
+
+
+def test_api_key_routes_require_admin(client, user_id):
+    client.get("/api/auth/validate", params={"token": "jane@example.org"})
+
+    response = client.get("/api/api-keys")
+
+    assert response.status_code == 403
 
 
 def test_create_api_key_requires_name(logged_in):
@@ -367,7 +377,7 @@ def test_rotate_api_key_issues_successor(client, logged_in, api_key):
     # Both keys work during the switchover window.
     for key in (api_key["key"], rotated["key"]):
         headers = {"Authorization": f"ApiKey {key}"}
-        assert client.get("/api/users", headers=headers).status_code == 200
+        assert client.get("/api/roles", headers=headers).status_code == 200
 
 
 def test_rotate_api_key_to_now_retires_old_key(client, logged_in, api_key):
@@ -377,7 +387,7 @@ def test_rotate_api_key_to_now_retires_old_key(client, logged_in, api_key):
 
     assert response.status_code == 201
 
-    old = client.get("/api/users", headers={"Authorization": f"ApiKey {api_key['key']}"})
+    old = client.get("/api/roles", headers={"Authorization": f"ApiKey {api_key['key']}"})
 
     assert old.status_code == 401
 

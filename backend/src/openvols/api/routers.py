@@ -5,6 +5,7 @@ import fastapi
 import pydantic
 
 import openvols.models
+from openvols import data
 from openvols.api import app, auth, dependencies
 
 
@@ -112,10 +113,13 @@ async def current_user(
 
 
 # ---- Users ----
+#
+# Gates follow the route list in docs/design/technical_design.md.
 
 
 @app.post("/api/users", response_model=openvols.models.StoredUser)
 async def create_user(user: openvols.models.User, store: dependencies.StoreDependency):
+    # Unauthenticated: this is how a new volunteer signs up.
     return await store.users.create(user)
 
 
@@ -123,50 +127,47 @@ class ListStoredUsers(pydantic.BaseModel):
     users: list[openvols.models.StoredUser] = []
 
 
-@app.get(
-    "/api/users",
-    response_model=ListStoredUsers,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
-async def list_users(store: dependencies.StoreDependency):
+@app.get("/api/users", response_model=ListStoredUsers)
+async def list_users(_: auth.ManagerDependency, store: dependencies.StoreDependency):
     return ListStoredUsers(users=await store.users.list())
 
 
-@app.get(
-    "/api/users/{user_id}",
-    response_model=openvols.models.StoredUser,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
-async def get_user(user_id: int, store: dependencies.StoreDependency):
+@app.get("/api/users/{user_id}", response_model=openvols.models.StoredUser)
+async def get_user(user_id: int, _: auth.ManagerDependency, store: dependencies.StoreDependency):
     return await store.users.get(user_id)
 
 
-@app.patch(
-    "/api/users/{user_id}",
-    response_model=openvols.models.StoredUser,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
+@app.patch("/api/users/{user_id}", response_model=openvols.models.StoredUser)
 async def update_user(
-    user_id: int, user: openvols.models.User, store: dependencies.StoreDependency
+    user_id: int,
+    user: openvols.models.User,
+    authenticated: auth.AuthenticatedDependency,
+    store: dependencies.StoreDependency,
 ):
+    authenticated.require_self_or(user_id, openvols.models.RoleType.ADMIN)
+
     return await store.users.update(user_id, user)
 
 
-@app.delete("/api/users/{user_id}", dependencies=[fastapi.Depends(auth.require_authentication)])
-async def delete_user(user_id: int, store: dependencies.StoreDependency):
+@app.delete("/api/users/{user_id}")
+async def delete_user(
+    user_id: int,
+    authenticated: auth.AuthenticatedDependency,
+    store: dependencies.StoreDependency,
+):
+    authenticated.require_self_or(user_id, openvols.models.RoleType.ADMIN)
     await store.users.delete(user_id)
+
     return 200
 
 
 # ---- Roles ----
 
 
-@app.post(
-    "/api/roles",
-    response_model=openvols.models.StoredRole,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
-async def create_role(role: openvols.models.Role, store: dependencies.StoreDependency):
+@app.post("/api/roles", response_model=openvols.models.StoredRole)
+async def create_role(
+    role: openvols.models.Role, _: auth.SuperAdminDependency, store: dependencies.StoreDependency
+):
     return await store.roles.create(role)
 
 
@@ -174,44 +175,64 @@ class ListStoredRoles(pydantic.BaseModel):
     roles: list[openvols.models.StoredRole] = []
 
 
-@app.get(
-    "/api/roles",
-    response_model=ListStoredRoles,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
-async def list_roles(store: dependencies.StoreDependency):
-    return ListStoredRoles(roles=await store.roles.list())
+@app.get("/api/roles", response_model=ListStoredRoles)
+async def list_roles(
+    authenticated: auth.AuthenticatedDependency, store: dependencies.StoreDependency
+):
+    """Every role for an admin; otherwise only the caller's own, so users can't list admins."""
+    roles = await store.roles.list()
+
+    if not authenticated.role.includes(openvols.models.RoleType.ADMIN):
+        roles = [role for role in roles if role.user_id == authenticated.user_id]
+
+    return ListStoredRoles(roles=roles)
 
 
-@app.get(
-    "/api/roles/{role_id}",
-    response_model=openvols.models.StoredRole,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
-async def get_role(role_id: int, store: dependencies.StoreDependency):
-    return await store.roles.get(role_id)
+@app.get("/api/roles/{role_id}", response_model=openvols.models.StoredRole)
+async def get_role(
+    role_id: int,
+    authenticated: auth.AuthenticatedDependency,
+    store: dependencies.StoreDependency,
+):
+    role = await store.roles.get(role_id)
+
+    # 404 rather than 403 for someone else's role, as list_roles wouldn't show
+    # it either: a 403 would confirm that the id exists.
+    if role.user_id != authenticated.user_id and not authenticated.role.includes(
+        openvols.models.RoleType.ADMIN
+    ):
+        raise data.NotFoundError("StoredRole", role_id)
+
+    return role
 
 
-@app.patch(
-    "/api/roles/{role_id}",
-    response_model=openvols.models.StoredRole,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
+@app.patch("/api/roles/{role_id}", response_model=openvols.models.StoredRole)
 async def update_role(
-    role_id: int, role: openvols.models.Role, store: dependencies.StoreDependency
+    role_id: int,
+    role: openvols.models.Role,
+    _: auth.SuperAdminDependency,
+    store: dependencies.StoreDependency,
 ):
     return await store.roles.update(role_id, role)
+
+
+@app.delete("/api/roles/{role_id}", status_code=204)
+async def delete_role(
+    role_id: int, _: auth.SuperAdminDependency, store: dependencies.StoreDependency
+):
+    """Revoke a role. Takes effect on the user's sessions and API keys at their next request."""
+    await store.roles.delete(role_id)
 
 
 # ---- Locations ----
 
 
-@app.post(
-    "/api/locations",
-    response_model=openvols.models.StoredLocation,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
-async def create_location(location: openvols.models.Location, store: dependencies.StoreDependency):
+@app.post("/api/locations", response_model=openvols.models.StoredLocation)
+async def create_location(
+    location: openvols.models.Location,
+    _: auth.AdminDependency,
+    store: dependencies.StoreDependency,
+):
     return await store.locations.create(location)
 
 
@@ -229,14 +250,11 @@ async def get_location(location_id: int, store: dependencies.StoreDependency):
     return await store.locations.get(location_id)
 
 
-@app.patch(
-    "/api/locations/{location_id}",
-    response_model=openvols.models.StoredLocation,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
+@app.patch("/api/locations/{location_id}", response_model=openvols.models.StoredLocation)
 async def update_location(
     location_id: int,
     location: openvols.models.Location,
+    _: auth.AdminDependency,
     store: dependencies.StoreDependency,
 ):
     return await store.locations.update(location_id, location)
@@ -245,13 +263,11 @@ async def update_location(
 # ---- Agreements ----
 
 
-@app.post(
-    "/api/agreements",
-    response_model=openvols.models.StoredAgreement,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
+@app.post("/api/agreements", response_model=openvols.models.StoredAgreement)
 async def create_agreement(
-    agreement: openvols.models.Agreement, store: dependencies.StoreDependency
+    agreement: openvols.models.Agreement,
+    _: auth.AdminDependency,
+    store: dependencies.StoreDependency,
 ):
     return await store.agreements.create(agreement)
 
@@ -260,32 +276,23 @@ class ListStoredAgreements(pydantic.BaseModel):
     agreements: list[openvols.models.StoredAgreement] = []
 
 
-@app.get(
-    "/api/agreements",
-    response_model=ListStoredAgreements,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
-async def list_agreements(store: dependencies.StoreDependency):
+@app.get("/api/agreements", response_model=ListStoredAgreements)
+async def list_agreements(_: auth.ManagerDependency, store: dependencies.StoreDependency):
     return ListStoredAgreements(agreements=await store.agreements.list())
 
 
-@app.get(
-    "/api/agreements/{agreement_id}",
-    response_model=openvols.models.StoredAgreement,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
-async def get_agreement(agreement_id: int, store: dependencies.StoreDependency):
+@app.get("/api/agreements/{agreement_id}", response_model=openvols.models.StoredAgreement)
+async def get_agreement(
+    agreement_id: int, _: auth.AuthenticatedDependency, store: dependencies.StoreDependency
+):
     return await store.agreements.get(agreement_id)
 
 
-@app.patch(
-    "/api/agreements/{agreement_id}",
-    response_model=openvols.models.StoredAgreement,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
+@app.patch("/api/agreements/{agreement_id}", response_model=openvols.models.StoredAgreement)
 async def update_agreement(
     agreement_id: int,
     agreement: openvols.models.Agreement,
+    _: auth.AdminDependency,
     store: dependencies.StoreDependency,
 ):
     return await store.agreements.update(agreement_id, agreement)
@@ -294,13 +301,10 @@ async def update_agreement(
 # ---- Opportunities ----
 
 
-@app.post(
-    "/api/opportunities",
-    response_model=openvols.models.StoredOpportunity,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
+@app.post("/api/opportunities", response_model=openvols.models.StoredOpportunity)
 async def create_opportunity(
     opportunity: openvols.models.Opportunity,
+    _: auth.ManagerDependency,
     store: dependencies.StoreDependency,
 ):
     return await store.opportunities.create(opportunity)
@@ -326,11 +330,11 @@ async def get_opportunity(opportunity_id: int, store: dependencies.StoreDependen
 @app.patch(
     "/api/opportunities/{opportunity_id}",
     response_model=openvols.models.StoredOpportunity,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
 )
 async def update_opportunity(
     opportunity_id: int,
     opportunity: openvols.models.Opportunity,
+    _: auth.ManagerDependency,
     store: dependencies.StoreDependency,
 ):
     # A capacity increase here can open up approved slots -- the Store is
@@ -349,7 +353,15 @@ class RegisterParticipant(pydantic.BaseModel):
 
 
 @app.post("/api/participants", response_model=openvols.models.StoredParticipant)
-async def create_participant(participant: RegisterParticipant, store: dependencies.StoreDependency):
+async def create_participant(
+    participant: RegisterParticipant,
+    authenticated: auth.AuthenticatedDependency,
+    store: dependencies.StoreDependency,
+):
+    # Users register themselves; a manager may register someone else, such as
+    # a volunteer who signed up in person.
+    authenticated.require_self_or(participant.user_id, openvols.models.RoleType.MANAGER)
+
     # Registration decides approved vs. waitlisted based on capacity, so it
     # goes through register() rather than a plain create().
     return await store.participants.register(participant.user_id, participant.opportunity_id)
@@ -364,62 +376,69 @@ async def list_participants(store: dependencies.StoreDependency):
     return ListStoredParticipants(participants=await store.participants.list())
 
 
-@app.get(
-    "/api/participants/{participant_id}",
-    response_model=openvols.models.StoredParticipant,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
-async def get_participant(participant_id: int, store: dependencies.StoreDependency):
+@app.get("/api/participants/{participant_id}", response_model=openvols.models.StoredParticipant)
+async def get_participant(
+    participant_id: int, _: auth.ManagerDependency, store: dependencies.StoreDependency
+):
     return await store.participants.get(participant_id)
 
 
-@app.patch(
-    "/api/participants/{participant_id}",
-    response_model=openvols.models.StoredParticipant,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
-)
+@app.patch("/api/participants/{participant_id}", response_model=openvols.models.StoredParticipant)
 async def update_participant(
     participant_id: int,
     participant: openvols.models.Participant,
+    _: auth.ManagerDependency,
     store: dependencies.StoreDependency,
 ):
+    # Managers only, though the TDD once said users: the body carries
+    # `approved`, and a user setting it on their own row would skip the
+    # waitlist. Users change their participation through /cancel.
     return await store.participants.update(participant_id, participant)
 
 
 @app.post(
     "/api/participants/{participant_id}/cancel",
     response_model=openvols.models.StoredParticipant,
-    dependencies=[fastapi.Depends(auth.require_authentication)],
 )
-async def cancel_participant(participant_id: int, store: dependencies.StoreDependency):
+async def cancel_participant(
+    participant_id: int,
+    authenticated: auth.AuthenticatedDependency,
+    store: dependencies.StoreDependency,
+):
+    participant = await store.participants.get(participant_id)
+    authenticated.require_self_or(participant.user_id, openvols.models.RoleType.MANAGER)
+
     # Cancelling an approved participant can free a slot -- the Store is
     # responsible for promoting the next waitlisted participant, FIFO.
     await store.participants.cancel(participant_id)
+
     return await store.participants.get(participant_id)
 
 
 # ---- API keys ----
 #
-# Cookie sessions only (auth.SessionDependency): a key must not be able to
-# mint or manage keys. TODO: restrict to admins with
-# https://github.com/briancurtin/openvols/issues/66
+# Admins only, and cookie sessions only (auth.AdminSessionDependency): a key
+# must not be able to mint or manage keys, or a leaked one could mint
+# successors that outlive its own expiry.
 
 
 @app.post("/api/api-keys", response_model=openvols.models.IssuedApiKey, status_code=201)
 async def create_api_key(
     api_key: openvols.models.CreateApiKey,
-    session: auth.SessionDependency,
+    authenticated: auth.AdminSessionDependency,
     store: dependencies.StoreDependency,
 ):
     """
     Mint an API key. The response carries the plaintext `key`; it is never
     shown again, as only its hash is stored.
     """
-    return await store.api_keys.create(session.user_id, api_key.name, api_key.role, api_key.expires)
+    return await store.api_keys.create(
+        authenticated.user_id, api_key.name, api_key.role, api_key.expires
+    )
 
 
 @app.get("/api/api-keys", response_model=openvols.models.ListStoredApiKeys)
-async def list_api_keys(session: auth.SessionDependency, store: dependencies.StoreDependency):
+async def list_api_keys(_: auth.AdminSessionDependency, store: dependencies.StoreDependency):
     return openvols.models.ListStoredApiKeys(api_keys=await store.api_keys.list())
 
 
@@ -431,7 +450,7 @@ async def list_api_keys(session: auth.SessionDependency, store: dependencies.Sto
 async def rotate_api_key(
     api_key_id: int,
     rotation: openvols.models.RotateApiKey,
-    session: auth.SessionDependency,
+    _: auth.AdminSessionDependency,
     store: dependencies.StoreDependency,
 ):
     """
@@ -444,7 +463,7 @@ async def rotate_api_key(
 
 @app.delete("/api/api-keys/{api_key_id}", status_code=204)
 async def delete_api_key(
-    api_key_id: int, session: auth.SessionDependency, store: dependencies.StoreDependency
+    api_key_id: int, _: auth.AdminSessionDependency, store: dependencies.StoreDependency
 ):
     """Revoke an API key; it stops authenticating immediately."""
     await store.api_keys.delete(api_key_id)

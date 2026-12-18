@@ -163,7 +163,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Roles */
+        /**
+         * List Roles
+         * @description Every role for an admin; otherwise only the caller's own, so users can't list admins.
+         */
         get: operations["list_roles_api_roles_get"];
         put?: never;
         /** Create Role */
@@ -185,7 +188,11 @@ export interface paths {
         get: operations["get_role_api_roles__role_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Role
+         * @description Revoke a role. Takes effect on the user's sessions and API keys at their next request.
+         */
+        delete: operations["delete_role_api_roles__role_id__delete"];
         options?: never;
         head?: never;
         /** Update Role */
@@ -1398,6 +1405,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StoredRole"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_role_api_roles__role_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
