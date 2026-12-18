@@ -28,6 +28,7 @@ __all__ = (
     "DataError",
     "DataSettings",
     "HealthRepository",
+    "InsufficientRoleError",
     "InvalidApiKeyError",
     "InvalidExpirationError",
     "InvalidSessionError",
@@ -86,6 +87,10 @@ class InvalidExpirationError(DataError):
     """A requested expiration is in the past, or further out than allowed."""
 
 
+class InsufficientRoleError(DataError):
+    """A user asked for a role above the one they hold, e.g. on an API key."""
+
+
 # ---- Configuration -------------------------------------------------------------
 
 
@@ -128,7 +133,13 @@ class UserRepository(Repository[models.StoredUser, models.User], typing.Protocol
 
 
 class RoleRepository(Repository[models.StoredRole, models.Role], typing.Protocol):
-    pass
+    """
+    highest() is the most a user can do: the greatest of their granted roles,
+    or USER when they've been granted none, since every user gets the lowest
+    access by default.
+    """
+
+    async def highest(self, user_id: int) -> models.RoleType: ...
 
 
 class LocationRepository(Repository[models.StoredLocation, models.Location], typing.Protocol):
@@ -220,6 +231,15 @@ def _check_rotation_expiry(expires: datetime, current: datetime) -> None:
         raise InvalidExpirationError("expires can't be later than the key's current expiry")
 
 
+def _check_api_key_role(requested: models.RoleType, highest: models.RoleType) -> None:
+    """
+    A key can be scoped down from its user's role but never up, or minting a
+    key would be a way to escalate. Shared by every backend's create().
+    """
+    if requested.value > highest.value:
+        raise InsufficientRoleError(f"a key can't have a role above {highest.name}")
+
+
 class ApiKeyRepository(typing.Protocol):
     """
     API keys are looked up by their plaintext key when authenticating, and by
@@ -227,17 +247,25 @@ class ApiKeyRepository(typing.Protocol):
     hashing, and only the hash is ever stored.
 
     create() raises InvalidExpirationError for an expiry outside
-    (now, now + API_KEY_MAX_LIFETIME], and NotFoundError for an unknown user.
-    get() raises InvalidApiKeyError for anything but a live key.
+    (now, now + API_KEY_MAX_LIFETIME], NotFoundError for an unknown user, and
+    InsufficientRoleError for a role above the user's highest.
+
+    get() raises InvalidApiKeyError for anything but a live key. Its `role`
+    is what the key can do right now: the lesser of the role it was minted
+    with and its user's current highest role. A user who loses a role loses
+    it on their keys too, without anyone having to find and revoke them.
 
     rotate() replaces a live key: the old key's expiry moves to `expires`,
     giving clients a window to switch over, and a new key is issued with the
-    same user, name, and original expiry -- rotation changes the secret, not
-    the lifetime. It raises NotFoundError for an unknown or already-expired
-    id, and InvalidExpirationError if `expires` is after the current expiry.
+    same user, name, role, and original expiry -- rotation changes the
+    secret, not the lifetime or the access. It raises NotFoundError for an
+    unknown or already-expired id, and InvalidExpirationError if `expires`
+    is after the current expiry.
     """
 
-    async def create(self, user_id: int, name: str, expires: datetime) -> models.IssuedApiKey: ...
+    async def create(
+        self, user_id: int, name: str, role: models.RoleType, expires: datetime
+    ) -> models.IssuedApiKey: ...
 
     async def get(self, key: str) -> models.StoredApiKey: ...
 

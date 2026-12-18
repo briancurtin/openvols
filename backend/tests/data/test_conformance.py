@@ -12,6 +12,7 @@ import pytest
 from openvols import models
 from openvols.data import (
     ConflictError,
+    InsufficientRoleError,
     InvalidApiKeyError,
     InvalidExpirationError,
     InvalidSessionError,
@@ -258,10 +259,11 @@ async def test_api_key_create_and_get_round_trip(store):
     user = await store.users.create(_user("api-key-round-trip@example.org"))
     expires = _in_days(30)
 
-    issued = await store.api_keys.create(user.id, "migration", expires)
+    issued = await store.api_keys.create(user.id, "migration", models.RoleType.USER, expires)
     assert issued.key.startswith("ov_")
     assert issued.prefix == issued.key[:8]
     assert issued.name == "migration"
+    assert issued.role == models.RoleType.USER
     assert issued.expires == expires
 
     fetched = await store.api_keys.get(issued.key)
@@ -274,8 +276,8 @@ async def test_api_key_create_and_get_round_trip(store):
 async def test_api_key_create_twice_yields_independent_keys(store):
     user = await store.users.create(_user("api-key-multi@example.org"))
 
-    first = await store.api_keys.create(user.id, "one", _in_days(30))
-    second = await store.api_keys.create(user.id, "two", _in_days(30))
+    first = await store.api_keys.create(user.id, "one", models.RoleType.USER, _in_days(30))
+    second = await store.api_keys.create(user.id, "two", models.RoleType.USER, _in_days(30))
 
     assert first.key != second.key
     assert (await store.api_keys.get(first.key)).id == first.id
@@ -291,7 +293,7 @@ async def test_api_key_get_expired_raises_invalid(store, monkeypatch):
     # create() refuses a past expiry, so lift that check to build an expired key.
     monkeypatch.setattr(_store, "_check_api_key_expiry", lambda expires: None)
     user = await store.users.create(_user("api-key-expired@example.org"))
-    issued = await store.api_keys.create(user.id, "stale", _in_days(-1))
+    issued = await store.api_keys.create(user.id, "stale", models.RoleType.USER, _in_days(-1))
 
     with pytest.raises(InvalidApiKeyError):
         await store.api_keys.get(issued.key)
@@ -302,7 +304,7 @@ async def test_api_key_create_rejects_expiry_out_of_range(store, days):
     user = await store.users.create(_user("api-key-range@example.org"))
 
     with pytest.raises(InvalidExpirationError):
-        await store.api_keys.create(user.id, "bad", _in_days(days))
+        await store.api_keys.create(user.id, "bad", models.RoleType.USER, _in_days(days))
 
 
 async def test_api_key_create_accepts_max_lifetime(store):
@@ -310,22 +312,22 @@ async def test_api_key_create_accepts_max_lifetime(store):
 
     # A second of slack for the clock moving between here and the check.
     expires = datetime.now(UTC) + _store.API_KEY_MAX_LIFETIME - timedelta(seconds=1)
-    issued = await store.api_keys.create(user.id, "max", expires)
+    issued = await store.api_keys.create(user.id, "max", models.RoleType.USER, expires)
 
     assert (await store.api_keys.get(issued.key)).id == issued.id
 
 
 async def test_api_key_create_for_missing_user_raises_not_found(store):
     with pytest.raises(NotFoundError):
-        await store.api_keys.create(-999, "orphan", _in_days(30))
+        await store.api_keys.create(-999, "orphan", models.RoleType.USER, _in_days(30))
 
 
 async def test_api_key_list_includes_every_users_keys(store):
     jane = await store.users.create(_user("api-key-jane@example.org"))
     john = await store.users.create(_user("api-key-john@example.org"))
 
-    first = await store.api_keys.create(jane.id, "jane", _in_days(30))
-    second = await store.api_keys.create(john.id, "john", _in_days(30))
+    first = await store.api_keys.create(jane.id, "jane", models.RoleType.USER, _in_days(30))
+    second = await store.api_keys.create(john.id, "john", models.RoleType.USER, _in_days(30))
 
     listed = await store.api_keys.list()
     assert {key.id for key in listed} == {first.id, second.id}
@@ -334,7 +336,7 @@ async def test_api_key_list_includes_every_users_keys(store):
 
 async def test_api_key_delete_revokes(store):
     user = await store.users.create(_user("api-key-revoke@example.org"))
-    issued = await store.api_keys.create(user.id, "revoke", _in_days(30))
+    issued = await store.api_keys.create(user.id, "revoke", models.RoleType.USER, _in_days(30))
 
     await store.api_keys.delete(issued.id)
 
@@ -426,7 +428,7 @@ async def test_user_get_by_email_ignores_case(store):
 async def test_api_key_rotate_issues_successor(store):
     user = await store.users.create(_user("api-key-rotate@example.org"))
     expires = _in_days(30)
-    original = await store.api_keys.create(user.id, "rotating", expires)
+    original = await store.api_keys.create(user.id, "rotating", models.RoleType.USER, expires)
     grace = _in_days(1)
 
     rotated = await store.api_keys.rotate(original.id, grace)
@@ -435,6 +437,7 @@ async def test_api_key_rotate_issues_successor(store):
     assert rotated.id != original.id
     assert rotated.user_id == user.id
     assert rotated.name == "rotating"
+    assert rotated.role == original.role
     assert rotated.expires == expires
     assert (await store.api_keys.get(rotated.key)).id == rotated.id
     assert (await store.api_keys.get(original.key)).expires == grace
@@ -442,7 +445,7 @@ async def test_api_key_rotate_issues_successor(store):
 
 async def test_api_key_rotate_to_now_retires_old_key(store):
     user = await store.users.create(_user("api-key-rotate-now@example.org"))
-    original = await store.api_keys.create(user.id, "leaked", _in_days(30))
+    original = await store.api_keys.create(user.id, "leaked", models.RoleType.USER, _in_days(30))
 
     rotated = await store.api_keys.rotate(original.id, datetime.now(UTC))
 
@@ -454,7 +457,7 @@ async def test_api_key_rotate_to_now_retires_old_key(store):
 
 async def test_api_key_rotate_rejects_extending_expiry(store):
     user = await store.users.create(_user("api-key-rotate-extend@example.org"))
-    original = await store.api_keys.create(user.id, "extend", _in_days(30))
+    original = await store.api_keys.create(user.id, "extend", models.RoleType.USER, _in_days(30))
 
     with pytest.raises(InvalidExpirationError):
         await store.api_keys.rotate(original.id, _in_days(31))
@@ -463,7 +466,7 @@ async def test_api_key_rotate_rejects_extending_expiry(store):
 async def test_api_key_rotate_expired_raises_not_found(store, monkeypatch):
     monkeypatch.setattr(_store, "_check_api_key_expiry", lambda expires: None)
     user = await store.users.create(_user("api-key-rotate-expired@example.org"))
-    stale = await store.api_keys.create(user.id, "stale", _in_days(-1))
+    stale = await store.api_keys.create(user.id, "stale", models.RoleType.USER, _in_days(-1))
 
     with pytest.raises(NotFoundError):
         await store.api_keys.rotate(stale.id, _in_days(-2))
@@ -472,3 +475,66 @@ async def test_api_key_rotate_expired_raises_not_found(store, monkeypatch):
 async def test_api_key_rotate_unknown_raises_not_found(store):
     with pytest.raises(NotFoundError):
         await store.api_keys.rotate(-999, _in_days(1))
+
+
+async def test_role_highest_defaults_to_user(store):
+    user = await store.users.create(_user("role-highest-default@example.org"))
+
+    assert await store.roles.highest(user.id) == models.RoleType.USER
+
+
+async def test_role_highest_is_greatest_granted(store):
+    user = await store.users.create(_user("role-highest@example.org"))
+    await store.roles.create(models.Role(user_id=user.id, type=models.RoleType.MANAGER))
+    await store.roles.create(models.Role(user_id=user.id, type=models.RoleType.ADMIN))
+
+    assert await store.roles.highest(user.id) == models.RoleType.ADMIN
+
+
+async def test_api_key_create_with_held_role(store):
+    user = await store.users.create(_user("api-key-role@example.org"))
+    await store.roles.create(models.Role(user_id=user.id, type=models.RoleType.ADMIN))
+
+    issued = await store.api_keys.create(user.id, "admin", models.RoleType.ADMIN, _in_days(30))
+
+    assert issued.role == models.RoleType.ADMIN
+    assert (await store.api_keys.get(issued.key)).role == models.RoleType.ADMIN
+
+
+async def test_api_key_create_scoped_below_held_role(store):
+    user = await store.users.create(_user("api-key-role-below@example.org"))
+    await store.roles.create(models.Role(user_id=user.id, type=models.RoleType.ADMIN))
+
+    issued = await store.api_keys.create(user.id, "mgr", models.RoleType.MANAGER, _in_days(30))
+
+    assert (await store.api_keys.get(issued.key)).role == models.RoleType.MANAGER
+
+
+async def test_api_key_create_rejects_role_above_users(store):
+    user = await store.users.create(_user("api-key-role-above@example.org"))
+    await store.roles.create(models.Role(user_id=user.id, type=models.RoleType.MANAGER))
+
+    with pytest.raises(InsufficientRoleError):
+        await store.api_keys.create(user.id, "escalate", models.RoleType.ADMIN, _in_days(30))
+
+
+async def test_api_key_role_is_capped_when_user_loses_role(store):
+    user = await store.users.create(_user("api-key-role-revoked@example.org"))
+    role = await store.roles.create(models.Role(user_id=user.id, type=models.RoleType.ADMIN))
+    issued = await store.api_keys.create(user.id, "admin", models.RoleType.ADMIN, _in_days(30))
+
+    await store.roles.delete(role.id)
+
+    assert (await store.api_keys.get(issued.key)).role == models.RoleType.USER
+
+
+async def test_api_key_rotate_keeps_role(store):
+    user = await store.users.create(_user("api-key-rotate-role@example.org"))
+    await store.roles.create(models.Role(user_id=user.id, type=models.RoleType.MANAGER))
+    original = await store.api_keys.create(
+        user.id, "rotating", models.RoleType.MANAGER, _in_days(30)
+    )
+
+    rotated = await store.api_keys.rotate(original.id, _in_days(1))
+
+    assert rotated.role == models.RoleType.MANAGER

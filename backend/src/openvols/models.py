@@ -338,10 +338,17 @@ class IssuedSession(StoredSession):
 
 
 class ApiKey(pydantic.BaseModel):
-    """A long-lived credential belonging to a User, for non-browser clients."""
+    """
+    A long-lived credential belonging to a User, for non-browser clients.
+
+    `role` is the most a key can do, chosen when it's minted. A key can be
+    scoped below its user's own role -- a mirroring client rarely needs to
+    act as an admin -- but never above it.
+    """
 
     user_id: int
     name: str = pydantic.Field(min_length=3)
+    role: RoleType
     expires: datetime
 
 
@@ -369,9 +376,15 @@ class IssuedApiKey(StoredApiKey):
 
 
 class CreateApiKey(pydantic.BaseModel):
-    """Request body to mint an API key for the logged-in user."""
+    """
+    Request body to mint an API key for the logged-in user.
+
+    `role` defaults to the least privilege so that a key only carries
+    elevated access when it's asked for explicitly.
+    """
 
     name: str = pydantic.Field(min_length=3)
+    role: RoleType = RoleType.USER
     expires: datetime
 
 

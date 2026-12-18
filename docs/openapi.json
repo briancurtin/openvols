@@ -1439,6 +1439,10 @@
             "minLength": 3,
             "title": "Name"
           },
+          "role": {
+            "$ref": "#/components/schemas/RoleType",
+            "default": 0
+          },
           "expires": {
             "type": "string",
             "format": "date-time",
@@ -1451,7 +1455,7 @@
           "expires"
         ],
         "title": "CreateApiKey",
-        "description": "Request body to mint an API key for the logged-in user."
+        "description": "Request body to mint an API key for the logged-in user.\n\n`role` defaults to the least privilege so that a key only carries\nelevated access when it's asked for explicitly."
       },
       "HTTPValidationError": {
         "properties": {
@@ -1499,6 +1503,9 @@
             "minLength": 3,
             "title": "Name"
           },
+          "role": {
+            "$ref": "#/components/schemas/RoleType"
+          },
           "expires": {
             "type": "string",
             "format": "date-time",
@@ -1545,6 +1552,7 @@
         "required": [
           "user_id",
           "name",
+          "role",
           "expires",
           "id",
           "prefix",
@@ -1985,6 +1993,9 @@
             "minLength": 3,
             "title": "Name"
           },
+          "role": {
+            "$ref": "#/components/schemas/RoleType"
+          },
           "expires": {
             "type": "string",
             "format": "date-time",
@@ -2027,6 +2038,7 @@
         "required": [
           "user_id",
           "name",
+          "role",
           "expires",
           "id",
           "prefix"
