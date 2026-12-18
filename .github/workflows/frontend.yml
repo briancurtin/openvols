@@ -1,0 +1,57 @@
+name: Frontend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "docs/openapi.json"
+      - ".github/workflows/frontend.yml"
+  pull_request:
+    paths:
+      - "frontend/**"
+      - "docs/openapi.json"
+      - ".github/workflows/frontend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # schema.d.ts is generated from docs/openapi.json; a backend model change
+      # that skipped `npm run gen:api` would otherwise compile against stale types.
+      - name: Check API types are current
+        run: |
+          npm run gen:api
+          if ! git diff --exit-code -- src/api/schema.d.ts; then
+            echo "::error file=frontend/src/api/schema.d.ts::Out of date with docs/openapi.json. Run 'npm run gen:api' in frontend/ and commit the result."
+            exit 1
+          fi
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      # tsc -b then vite build, so this is also the typecheck.
+      - name: Build
+        run: npm run build

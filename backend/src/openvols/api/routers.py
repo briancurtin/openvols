@@ -98,6 +98,18 @@ async def logout(
     auth.clear_session_cookie(response)
 
 
+@app.get("/api/auth/me", response_model=openvols.models.CurrentUser)
+async def current_user(
+    authenticated: auth.AuthenticatedDependency, store: dependencies.StoreDependency
+):
+    """The authenticated user, and their highest granted role."""
+    async with asyncio.TaskGroup() as tg:
+        user_task = tg.create_task(store.users.get(authenticated.user_id))
+        role_task = tg.create_task(store.roles.highest(authenticated.user_id))
+
+    return openvols.models.CurrentUser(**user_task.result().model_dump(), role=role_task.result())
+
+
 # ---- Users ----
 
 

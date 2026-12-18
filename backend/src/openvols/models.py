@@ -110,6 +110,17 @@ class StoredRole(StoredModel, Role):
     """A Role in the data layer"""
 
 
+class CurrentUser(StoredUser):
+    """
+    The authenticated User behind a request, with the most they can do.
+
+    `role` is the user's highest granted role, so a client such as the UI can
+    decide what to offer without listing every role in the system.
+    """
+
+    role: RoleType
+
+
 # fmt: off
 _US_STATES = {
     "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL",
