@@ -12,8 +12,9 @@ from datetime import UTC, datetime, timedelta
 import fastapi.testclient
 import pytest
 
-from openvols import data, models
-from openvols.api import auth, routers
+from openvols import api, data, models
+from openvols.api import auth, dependencies, routers
+from openvols.data import memory
 
 
 @pytest.fixture
@@ -393,3 +394,204 @@ def test_rotate_unknown_api_key_is_404(logged_in):
     response = logged_in.post("/api/api-keys/999999/rotate", json={"expires": _expires(1)})
 
     assert response.status_code == 404
+
+
+# ---- Roles --------------------------------------------------------------------
+#
+# Grants and keys are made through the store rather than the API so these
+# tests cover require_role itself, independent of how each route is gated.
+
+
+@pytest.fixture
+def store(client):
+    return routers.app.state.store
+
+
+async def _grant(store, user_id: int, role: models.RoleType) -> models.StoredRole:
+    return await store.roles.create(models.Role(user_id=user_id, type=role))
+
+
+async def _key(store, user_id: int, role: models.RoleType) -> str:
+    issued = await store.api_keys.create(
+        user_id, "test", role, datetime.now(UTC) + timedelta(days=1)
+    )
+
+    return issued.key
+
+
+@pytest.fixture
+def gated(store):
+    """
+    A throwaway app with one route per gate, sharing the real app's store, so
+    require_role can be tested apart from the routes that use it.
+    """
+    app = fastapi.FastAPI()
+    app.dependency_overrides[dependencies.get_store] = lambda: store
+    app.exception_handler(data.InsufficientRoleError)(api.handle_insufficient_role)
+
+    @app.get("/manager")
+    async def manager(authenticated: auth.ManagerDependency):
+        return authenticated.role.value
+
+    @app.get("/admin-session")
+    async def admin_session(authenticated: auth.AdminSessionDependency):
+        return authenticated.role.value
+
+    with fastapi.testclient.TestClient(app, base_url="https://testserver") as gated:
+        yield gated
+
+
+async def _sign_in(gated, store, user_id: int) -> None:
+    session = await store.sessions.create(user_id)
+    gated.cookies.set(auth.COOKIE_NAME, session.token)
+
+
+def test_require_role_without_credentials_is_401(gated):
+    assert gated.get("/manager").status_code == 401
+    assert gated.get("/admin-session").status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("role", "status"),
+    [
+        (models.RoleType.USER, 403),
+        (models.RoleType.MANAGER, 200),
+        (models.RoleType.ADMIN, 200),
+        (models.RoleType.SUPER_ADMIN, 200),
+    ],
+)
+async def test_require_role_with_session(gated, store, user_id, role, status):
+    if role is not models.RoleType.USER:
+        await _grant(store, user_id, role)
+
+    await _sign_in(gated, store, user_id)
+
+    response = gated.get("/manager")
+
+    assert response.status_code == status
+
+    if status == 200:
+        assert response.json() == role.value
+
+
+@pytest.mark.parametrize(
+    ("role", "status"),
+    [(models.RoleType.USER, 403), (models.RoleType.MANAGER, 200)],
+)
+async def test_require_role_uses_api_key_scope(gated, store, user_id, role, status):
+    await _grant(store, user_id, models.RoleType.ADMIN)
+    key = await _key(store, user_id, role)
+
+    response = gated.get("/manager", headers={"Authorization": f"ApiKey {key}"})
+
+    assert response.status_code == status
+
+
+async def test_require_role_follows_users_lost_role(gated, store, user_id):
+    granted = await _grant(store, user_id, models.RoleType.MANAGER)
+    key = await _key(store, user_id, models.RoleType.MANAGER)
+    headers = {"Authorization": f"ApiKey {key}"}
+
+    assert gated.get("/manager", headers=headers).status_code == 200
+
+    await store.roles.delete(granted.id)
+
+    assert gated.get("/manager", headers=headers).status_code == 403
+
+
+async def test_session_only_role_refuses_api_keys(gated, store, user_id):
+    await _grant(store, user_id, models.RoleType.ADMIN)
+    key = await _key(store, user_id, models.RoleType.ADMIN)
+
+    response = gated.get("/admin-session", headers={"Authorization": f"ApiKey {key}"})
+
+    assert response.status_code == 401
+
+    await _sign_in(gated, store, user_id)
+
+    assert gated.get("/admin-session").status_code == 200
+
+
+async def test_session_only_role_requires_the_role(gated, store, user_id):
+    await _grant(store, user_id, models.RoleType.MANAGER)
+    await _sign_in(gated, store, user_id)
+
+    assert gated.get("/admin-session").status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("caller", "role", "allowed"),
+    [
+        (1, models.RoleType.USER, True),
+        (2, models.RoleType.USER, False),
+        (2, models.RoleType.MANAGER, True),
+        (2, models.RoleType.SUPER_ADMIN, True),
+    ],
+)
+def test_require_self_or(caller, role, allowed):
+    authenticated = auth.Authenticated(user_id=caller, method="session", role=role)
+
+    if allowed:
+        authenticated.require_self_or(1, models.RoleType.MANAGER)
+    else:
+        with pytest.raises(data.InsufficientRoleError):
+            authenticated.require_self_or(1, models.RoleType.MANAGER)
+
+
+async def test_me_with_api_key_reports_its_scoped_role(client, store, user_id):
+    await _grant(store, user_id, models.RoleType.ADMIN)
+    key = await _key(store, user_id, models.RoleType.MANAGER)
+
+    response = client.get("/api/auth/me", headers={"Authorization": f"ApiKey {key}"})
+
+    assert response.json()["role"] == models.RoleType.MANAGER.value
+
+
+# ---- Bootstrap super admin ----------------------------------------------------
+
+
+async def test_bootstrap_creates_super_admin():
+    async with memory.MemoryStore() as store:
+        user = await data.bootstrap_super_admin(store, "root@example.org")
+
+        assert user.email == "root@example.org"
+        assert await store.roles.highest(user.id) is models.RoleType.SUPER_ADMIN
+
+
+async def test_bootstrap_is_idempotent():
+    async with memory.MemoryStore() as store:
+        first = await data.bootstrap_super_admin(store, "root@example.org")
+        second = await data.bootstrap_super_admin(store, "ROOT@example.org")
+
+        assert first.id == second.id
+        assert len(await store.roles.list()) == 1
+
+
+async def test_bootstrap_keeps_existing_user():
+    async with memory.MemoryStore() as store:
+        existing = await store.users.create(
+            models.User(
+                first_name="Robin",
+                last_name="Root",
+                email="root@example.org",
+                email_reminders=False,
+                phone_reminders=False,
+            )
+        )
+
+        user = await data.bootstrap_super_admin(store, "root@example.org")
+
+        assert user == existing
+        assert await store.roles.highest(user.id) is models.RoleType.SUPER_ADMIN
+
+
+def test_bootstrap_runs_at_startup(monkeypatch):
+    monkeypatch.setenv("OPENVOLS_API_BOOTSTRAP_ADMIN_EMAIL", "root@example.org")
+    auth.settings.cache_clear()
+
+    with fastapi.testclient.TestClient(routers.app, base_url="https://testserver") as client:
+        client.get("/api/auth/validate", params={"token": "root@example.org"})
+
+        response = client.get("/api/auth/me")
+
+    assert response.json()["role"] == models.RoleType.SUPER_ADMIN.value

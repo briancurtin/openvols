@@ -88,6 +88,11 @@ class RoleType(enum.Enum):
     ADMIN = 2
     SUPER_ADMIN = 99
 
+    def includes(self, other: RoleType) -> bool:
+        """Whether this role grants at least what `other` does: each role contains those below."""
+
+        return self.value >= other.value
+
 
 class Role(pydantic.BaseModel):
     """
@@ -96,9 +101,10 @@ class Role(pydantic.BaseModel):
     Users default to having no role and can assume elevated permissions
     if a role is granted for one.
 
-    * Super Admins have access to the entire platform
-    * Admins have access to all data and can elevate users to managers,
-      and manage Opportunities and their related objects.
+    * Super Admins have access to the entire platform, and are the only
+      role that can grant or revoke roles.
+    * Admins have access to all data, and manage Locations, Agreements,
+      and API keys along with everything a Manager can.
     * Managers can manage Opportunities and Participants.
     """
 

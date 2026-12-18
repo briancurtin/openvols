@@ -153,7 +153,7 @@
     "/api/auth/me": {
       "get": {
         "summary": "Current User",
-        "description": "The authenticated user, and their highest granted role.",
+        "description": "The authenticated user, and the role this request acts with: their highest\ngranted role for a session, or the key's role, capped at that, for an API key.",
         "operationId": "current_user_api_auth_me_get",
         "responses": {
           "200": {
@@ -1989,7 +1989,7 @@
           "type"
         ],
         "title": "Role",
-        "description": "A User may have a role that provides extra access\n\nUsers default to having no role and can assume elevated permissions\nif a role is granted for one.\n\n* Super Admins have access to the entire platform\n* Admins have access to all data and can elevate users to managers,\n  and manage Opportunities and their related objects.\n* Managers can manage Opportunities and Participants."
+        "description": "A User may have a role that provides extra access\n\nUsers default to having no role and can assume elevated permissions\nif a role is granted for one.\n\n* Super Admins have access to the entire platform, and are the only\n  role that can grant or revoke roles.\n* Admins have access to all data, and manage Locations, Agreements,\n  and API keys along with everything a Manager can.\n* Managers can manage Opportunities and Participants."
       },
       "RoleType": {
         "type": "integer",

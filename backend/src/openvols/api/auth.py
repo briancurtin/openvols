@@ -24,13 +24,19 @@ from openvols.api import dependencies
 __all__ = (
     "API_KEY_SCHEME",
     "COOKIE_NAME",
+    "AdminDependency",
+    "AdminSessionDependency",
     "AuthSettings",
     "Authenticated",
     "AuthenticatedDependency",
+    "ManagerDependency",
     "SessionDependency",
+    "SuperAdminDependency",
     "clear_session_cookie",
     "require_authentication",
+    "require_role",
     "require_session",
+    "require_session_authentication",
     "set_session_cookie",
     "settings",
 )
@@ -50,7 +56,7 @@ _api_key_header = fastapi.security.http.HTTPBase(
 
 
 class AuthSettings(pydantic_settings.BaseSettings):
-    """Cookie policy, read from the environment."""
+    """Cookie policy and the bootstrap super admin, read from the environment."""
 
     model_config = pydantic_settings.SettingsConfigDict(env_prefix="OPENVOLS_API_")
 
@@ -58,6 +64,11 @@ class AuthSettings(pydantic_settings.BaseSettings):
     # plain http can't send a Secure cookie. httponly and samesite are fixed
     # policy -- see the flags on set_session_cookie.
     cookie_secure: bool = True
+
+    # Granting a role takes a super admin, so the first one has to come from
+    # outside the API. At startup this user is created if needed and made a
+    # super admin; empty skips it. See data.bootstrap_super_admin.
+    bootstrap_admin_email: str = ""
 
 
 @functools.lru_cache
@@ -137,10 +148,44 @@ SessionDependency = typing.Annotated[models.StoredSession, fastapi.Depends(requi
 
 @dataclasses.dataclass(frozen=True)
 class Authenticated:
-    """The user behind a request, and which credential proved it."""
+    """
+    The user behind a request, which credential proved it, and what they can do.
+
+    `role` is the effective role for this request: a session acts with its
+    user's highest role, and an API key with the lesser of its own role and
+    its user's (see data.ApiKeyRepository.get), so it's checked on every use.
+    """
 
     user_id: int
     method: typing.Literal["session", "api_key"]
+    role: models.RoleType
+
+    def require(self, minimum: models.RoleType) -> None:
+        """Raise data.InsufficientRoleError (a 403) unless the role includes `minimum`."""
+        if not self.role.includes(minimum):
+            raise data.InsufficientRoleError(f"requires the {minimum.name.lower()} role")
+
+    def require_self_or(self, user_id: int, minimum: models.RoleType) -> None:
+        """
+        For resources a user owns, such as their profile or registration:
+        the owner may act on it, and so may anyone holding `minimum`.
+        """
+        if user_id != self.user_id:
+            self.require(minimum)
+
+
+async def require_session_authentication(
+    store: dependencies.StoreDependency,
+    token: typing.Annotated[str | None, fastapi.Security(_session_cookie)] = None,
+) -> Authenticated:
+    """A cookie session, and only a cookie session, with its user's role."""
+    session = await require_session(store, token)
+
+    return Authenticated(
+        user_id=session.user_id,
+        method="session",
+        role=await store.roles.highest(session.user_id),
+    )
 
 
 async def require_authentication(
@@ -169,11 +214,45 @@ async def require_authentication(
         except data.InvalidApiKeyError:
             raise _unauthorized() from None
 
-        return Authenticated(user_id=api_key.user_id, method="api_key")
+        return Authenticated(user_id=api_key.user_id, method="api_key", role=api_key.role)
 
-    session = await require_session(store, token)
-
-    return Authenticated(user_id=session.user_id, method="session")
+    return await require_session_authentication(store, token)
 
 
 AuthenticatedDependency = typing.Annotated[Authenticated, fastapi.Depends(require_authentication)]
+
+
+def require_role(
+    minimum: models.RoleType, *, session_only: bool = False
+) -> typing.Callable[..., typing.Awaitable[Authenticated]]:
+    """
+    A dependency that authenticates the request and then requires `minimum`.
+
+    No credentials is a 401; credentials without the role is a 403, so a
+    client can tell "sign in" apart from "you can't do that".
+    session_only refuses API keys, for routes a key must never reach.
+    """
+    authenticate = require_session_authentication if session_only else require_authentication
+
+    async def dependency(
+        authenticated: typing.Annotated[Authenticated, fastapi.Depends(authenticate)],
+    ) -> Authenticated:
+        authenticated.require(minimum)
+
+        return authenticated
+
+    return dependency
+
+
+ManagerDependency = typing.Annotated[
+    Authenticated, fastapi.Depends(require_role(models.RoleType.MANAGER))
+]
+AdminDependency = typing.Annotated[
+    Authenticated, fastapi.Depends(require_role(models.RoleType.ADMIN))
+]
+SuperAdminDependency = typing.Annotated[
+    Authenticated, fastapi.Depends(require_role(models.RoleType.SUPER_ADMIN))
+]
+AdminSessionDependency = typing.Annotated[
+    Authenticated, fastapi.Depends(require_role(models.RoleType.ADMIN, session_only=True))
+]

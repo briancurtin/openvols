@@ -107,7 +107,8 @@ export interface paths {
         };
         /**
          * Current User
-         * @description The authenticated user, and their highest granted role.
+         * @description The authenticated user, and the role this request acts with: their highest
+         *     granted role for a session, or the key's role, capped at that, for an API key.
          */
         get: operations["current_user_api_auth_me_get"];
         put?: never;
@@ -753,9 +754,10 @@ export interface components {
          *     Users default to having no role and can assume elevated permissions
          *     if a role is granted for one.
          *
-         *     * Super Admins have access to the entire platform
-         *     * Admins have access to all data and can elevate users to managers,
-         *       and manage Opportunities and their related objects.
+         *     * Super Admins have access to the entire platform, and are the only
+         *       role that can grant or revoke roles.
+         *     * Admins have access to all data, and manage Locations, Agreements,
+         *       and API keys along with everything a Manager can.
          *     * Managers can manage Opportunities and Participants.
          */
         Role: {

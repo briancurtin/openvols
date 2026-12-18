@@ -6,6 +6,7 @@ import fastapi.responses
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
 from openvols import data, notifications, telemetry
+from openvols.api import auth
 
 
 @contextlib.asynccontextmanager
@@ -18,6 +19,10 @@ async def lifespan(app: fastapi.FastAPI) -> typing.AsyncGenerator[None]:
     ):
         app.state.store = store
         app.state.email_sender = email_sender
+
+        if email := auth.settings().bootstrap_admin_email:
+            await data.bootstrap_super_admin(store, email)
+
         yield
 
 

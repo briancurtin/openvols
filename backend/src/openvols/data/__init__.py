@@ -7,5 +7,6 @@ openvols.data._store. That is what keeps callers decoupled from which
 backend is actually configured.
 """
 
+from openvols.data._bootstrap import *
 from openvols.data._factory import *
 from openvols.data._store import *
