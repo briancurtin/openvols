@@ -10,6 +10,13 @@ describe("ApiError", () => {
     expect(error.fieldErrors).toEqual({});
   });
 
+  it("words a 403 for people rather than echoing the API", () => {
+    const error = new ApiError(403, "requires the admin role");
+
+    expect(error.message).toBe("You don't have permission to do that.");
+    expect(error.detail).toBe("requires the admin role");
+  });
+
   it("keys 422 issues by field, and model-level issues by empty string", () => {
     const error = new ApiError(422, [
       { loc: ["body", "first_name"], msg: "too short" },

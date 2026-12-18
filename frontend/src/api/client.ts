@@ -62,6 +62,13 @@ export class ApiError extends Error {
   }
 
   private static describe(status: number, detail: unknown): string {
+    // The UI only offers what the user's role allows, so a 403 means the role
+    // changed under them or they followed a link; the API's wording is for
+    // developers.
+    if (status === 403) {
+      return "You don't have permission to do that.";
+    }
+
     if (typeof detail === "string") {
       return detail;
     }

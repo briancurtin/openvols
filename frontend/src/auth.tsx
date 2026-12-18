@@ -6,11 +6,15 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
 
-import { RoleTypes, type CurrentUser } from "./api/client";
+import { RoleTypes, type CurrentUser, type RoleType } from "./api/client";
 import { useMe } from "./api/queries";
 
-export function isManager(user: CurrentUser | null | undefined): boolean {
-  return (user?.role ?? RoleTypes.USER) >= RoleTypes.MANAGER;
+/**
+ * Whether the user holds `minimum` or a role above it. Roles are ordered, and
+ * each includes those below, matching the API's checks.
+ */
+export function hasRole(user: CurrentUser | null | undefined, minimum: RoleType): boolean {
+  return (user?.role ?? RoleTypes.USER) >= minimum;
 }
 
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -30,12 +34,10 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return children;
 }
 
-export function RequireManager({ children }: { children: ReactNode }) {
+export function RequireRole({ minimum, children }: { minimum: RoleType; children: ReactNode }) {
   const me = useMe();
 
   return (
-    <RequireAuth>
-      {isManager(me.data) ? children : <Navigate to="/" replace />}
-    </RequireAuth>
+    <RequireAuth>{hasRole(me.data, minimum) ? children : <Navigate to="/" replace />}</RequireAuth>
   );
 }
