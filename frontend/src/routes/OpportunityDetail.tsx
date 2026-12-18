@@ -13,7 +13,7 @@ import { isManager } from "../auth";
 import { CapacityBadge } from "../components/CapacityBadge";
 import { ErrorMessage } from "../components/forms";
 import { formatRange } from "../lib/dates";
-import { registrationFor, roster } from "../lib/participants";
+import { availability, registrationFor } from "../lib/participants";
 
 export function OpportunityDetail() {
   const id = Number(useParams().id);
@@ -31,7 +31,7 @@ export function OpportunityDetail() {
   }
 
   const o = opportunity.data;
-  const r = participants.data ? roster(o, participants.data) : undefined;
+  const a = participants.data ? availability(o, participants.data.counts) : undefined;
 
   return (
     <article className="detail">
@@ -50,13 +50,17 @@ export function OpportunityDetail() {
           {location.data.city}, {location.data.state} {location.data.postal_code}
         </address>
       )}
-      {r && (
+      {a && (
         <p>
-          <CapacityBadge roster={r} /> {r.approved.length} of {o.capacity} registered
+          <CapacityBadge availability={a} /> {a.approved} of {o.capacity} registered
         </p>
       )}
 
-      <RegistrationPanel opportunity={o} me={me.data} participants={participants.data} />
+      <RegistrationPanel
+        opportunity={o}
+        me={me.data}
+        participants={participants.data?.participants}
+      />
 
       <div className="description">{o.description}</div>
       {o.notes && (

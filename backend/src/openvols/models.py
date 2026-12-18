@@ -331,6 +331,19 @@ class StoredParticipant(StoredModel, Participant):
     """A Participant in the data layer"""
 
 
+class ParticipantCount(pydantic.BaseModel):
+    """
+    How many people are registered for an Opportunity, without saying who.
+
+    Cancelled participants count toward neither. This is the only view of
+    participation that anonymous visitors get, enough to show spots left.
+    """
+
+    opportunity_id: int
+    approved: int
+    waitlisted: int
+
+
 class Session(pydantic.BaseModel):
     """An authenticated session belonging to a User."""
 

@@ -64,7 +64,10 @@ function Registrations({ userId }: { userId: number }) {
     return <p className="muted">Loading…</p>;
   }
 
-  const mine = (participants.data ?? []).filter((p) => p.user_id === userId && !p.cancelled);
+  // A manager gets everyone's rows, so this still filters to the user's own.
+  const mine = (participants.data?.participants ?? []).filter(
+    (p) => p.user_id === userId && !p.cancelled,
+  );
 
   if (mine.length === 0) {
     return (

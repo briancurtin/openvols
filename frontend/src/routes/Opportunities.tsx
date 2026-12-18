@@ -1,11 +1,11 @@
 import { Link } from "react-router";
 
-import type { StoredLocation, StoredOpportunity, StoredParticipant } from "../api/client";
+import type { ParticipantCount, StoredLocation, StoredOpportunity } from "../api/client";
 import { useLocations, useOpportunities, useParticipants } from "../api/queries";
 import { CapacityBadge } from "../components/CapacityBadge";
 import { ErrorMessage } from "../components/forms";
 import { formatRange } from "../lib/dates";
-import { roster } from "../lib/participants";
+import { availability } from "../lib/participants";
 
 export function Opportunities() {
   const opportunities = useOpportunities();
@@ -39,7 +39,7 @@ export function Opportunities() {
               key={opportunity.id}
               opportunity={opportunity}
               location={locations.data?.find((l) => l.id === opportunity.location_id)}
-              participants={participants.data}
+              counts={participants.data?.counts}
             />
           ))}
         </ul>
@@ -51,11 +51,11 @@ export function Opportunities() {
 function OpportunityCard({
   opportunity,
   location,
-  participants,
+  counts,
 }: {
   opportunity: StoredOpportunity;
   location?: StoredLocation;
-  participants?: StoredParticipant[];
+  counts?: ParticipantCount[];
 }) {
   return (
     <li className="card">
@@ -68,7 +68,7 @@ function OpportunityCard({
           {location.name} · {location.city}, {location.state}
         </p>
       )}
-      {participants && <CapacityBadge roster={roster(opportunity, participants)} />}
+      {counts && <CapacityBadge availability={availability(opportunity, counts)} />}
     </li>
   );
 }

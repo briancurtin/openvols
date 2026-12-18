@@ -60,7 +60,12 @@ export function useValidate() {
   return useMutation({
     mutationFn: (token: string) =>
       unwrap(api.GET("/api/auth/validate", { params: { query: { token } } })),
-    onSuccess: () => client.invalidateQueries({ queryKey: keys.me }),
+    // What /api/participants shows depends on who is asking.
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: keys.me }),
+        client.invalidateQueries({ queryKey: keys.participants }),
+      ]),
   });
 }
 
@@ -186,15 +191,21 @@ export function useSaveOpportunity() {
 // ---- Participants ----
 
 /**
- * Every participant row.
+ * Participation as the API lets the caller see it: `counts` per opportunity
+ * for everyone, and `participants` rows that are empty when signed out, the
+ * user's own when signed in, and everyone's for a manager.
  *
- * The API has no per-opportunity or per-user filter yet, so callers filter
- * client-side (see lib/participants.ts).
+ * The API has no per-opportunity filter yet, so callers filter client-side
+ * (see lib/participants.ts).
  */
 export function useParticipants() {
   return useQuery({
     queryKey: keys.participants,
-    queryFn: async () => (await unwrap(api.GET("/api/participants"))).participants ?? [],
+    queryFn: async () => {
+      const { counts, participants } = await unwrap(api.GET("/api/participants"));
+
+      return { counts: counts ?? [], participants: participants ?? [] };
+    },
   });
 }
 

@@ -657,3 +657,62 @@ def test_readiness_is_healthy_after_an_override_test(anonymous_client):
     response = anonymous_client.get("/api/_health/ready")
 
     assert response.status_code == 200
+
+
+# ---- What GET /api/participants shows each caller -------------------------------
+
+
+@pytest.fixture
+def registration(client, user_id, opportunity_id):
+    """user_id registered for opportunity_id, as the API returned it."""
+    return client.post(
+        "/api/participants", json={"user_id": user_id, "opportunity_id": opportunity_id}
+    ).json()
+
+
+def test_anonymous_sees_only_counts(client, registration, opportunity_id):
+    client.cookies.clear()
+
+    response = client.get("/api/participants")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "counts": [{"opportunity_id": opportunity_id, "approved": 1, "waitlisted": 0}],
+        "participants": [],
+    }
+
+
+async def test_user_sees_counts_and_own_rows(client, sign_in_as, registration, opportunity_id):
+    user_id = await sign_in_as(USER)
+    mine = client.post(
+        "/api/participants", json={"user_id": user_id, "opportunity_id": opportunity_id}
+    ).json()
+
+    listing = client.get("/api/participants").json()
+
+    assert listing["counts"] == [{"opportunity_id": opportunity_id, "approved": 2, "waitlisted": 0}]
+    assert [p["id"] for p in listing["participants"]] == [mine["id"]]
+
+
+async def test_manager_sees_every_row(client, sign_in_as, registration):
+    await sign_in_as(MANAGER)
+
+    listing = client.get("/api/participants").json()
+
+    assert [p["id"] for p in listing["participants"]] == [registration["id"]]
+
+
+def test_stale_cookie_lists_as_anonymous(client, registration):
+    client.cookies.clear()
+    client.cookies.set(auth.COOKIE_NAME, "expired-or-revoked")
+
+    response = client.get("/api/participants")
+
+    assert response.status_code == 200
+    assert response.json()["participants"] == []
+
+
+def test_bad_api_key_lists_as_401(client, registration):
+    response = client.get("/api/participants", headers={"Authorization": "ApiKey ov_nope"})
+
+    assert response.status_code == 401

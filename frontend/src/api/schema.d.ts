@@ -601,8 +601,21 @@ export interface components {
              */
             opportunities: components["schemas"]["StoredOpportunity"][];
         };
-        /** ListStoredParticipants */
+        /**
+         * ListStoredParticipants
+         * @description Participation as the caller may see it. Everyone gets `counts`, enough to
+         *     show spots left; `participants` is empty for anonymous callers, a user's
+         *     own rows for a user, and every row for a manager.
+         *
+         *     One shape for every caller, rather than one per role, keeps the OpenAPI
+         *     spec and the generated client free of a union to narrow.
+         */
         ListStoredParticipants: {
+            /**
+             * Counts
+             * @default []
+             */
+            counts: components["schemas"]["ParticipantCount"][];
             /**
              * Participants
              * @default []
@@ -743,6 +756,21 @@ export interface components {
             cancelled: boolean;
             /** Attended */
             attended: boolean;
+        };
+        /**
+         * ParticipantCount
+         * @description How many people are registered for an Opportunity, without saying who.
+         *
+         *     Cancelled participants count toward neither. This is the only view of
+         *     participation that anonymous visitors get, enough to show spots left.
+         */
+        ParticipantCount: {
+            /** Opportunity Id */
+            opportunity_id: number;
+            /** Approved */
+            approved: number;
+            /** Waitlisted */
+            waitlisted: number;
         };
         /**
          * RegisterParticipant

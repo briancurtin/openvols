@@ -568,6 +568,29 @@ class _ParticipantRepository:
 
         return [self._from_row(row) for row in rows]
 
+    async def list_for_user(self, user_id: int) -> builtins.list[models.StoredParticipant]:
+        """List a User's Participants, cancelled ones included"""
+        rows = await self._store.pool.fetch(
+            "SELECT * FROM participants WHERE user_id = $1 ORDER BY created", user_id
+        )
+
+        return [self._from_row(row) for row in rows]
+
+    async def counts(self) -> builtins.list[models.ParticipantCount]:
+        """Approved and waitlisted counts per Opportunity, leaving out cancellations"""
+        rows = await self._store.pool.fetch(
+            """SELECT opportunity_id,
+                      COUNT(*) FILTER (WHERE approved) AS approved,
+                      COUNT(*) FILTER (WHERE NOT approved) AS waitlisted
+               FROM participants
+               WHERE NOT cancelled
+               GROUP BY opportunity_id
+               ORDER BY opportunity_id;
+            """
+        )
+
+        return [models.ParticipantCount(**dict(row)) for row in rows]
+
     async def update(self, id: int, item: models.Participant) -> models.StoredParticipant:
         """Update a Participant"""
         # TODO: Can we loosen updates from the schema? We can't just pass `approved=true`

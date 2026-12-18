@@ -173,8 +173,9 @@ Unauthenticated:
   - GET /api/opportunities
   - GET /api/opportunities/{opportunity_id}
   - GET /api/participants
-    - Unauthenticated response includes only count of participants for
-    the page loading an opportunity
+    - Unauthenticated response includes only `counts`, the approved and
+      waitlisted participants per opportunity, with no participant rows. A
+      cookie whose session has expired is treated as anonymous here.
 
 Authenticated:
   - GET /api/auth/me
@@ -225,8 +226,8 @@ Authenticated:
     - Role: manager
     - Not currently implemented
   - GET /api/participants
-    - Role: user sees restricted data, no last names, no contact info
-    - Role: manager sees full response shape
+    - Role: user sees `counts` plus their own participant rows
+    - Role: manager sees `counts` plus every participant row
   - GET /api/participants/{participant_id}
     - Role: manager
   - POST /api/participants
