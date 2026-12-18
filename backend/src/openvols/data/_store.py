@@ -236,7 +236,7 @@ def _check_api_key_role(requested: models.RoleType, highest: models.RoleType) ->
     A key can be scoped down from its user's role but never up, or minting a
     key would be a way to escalate. Shared by every backend's create().
     """
-    if requested.value > highest.value:
+    if not highest.includes(requested):
         raise InsufficientRoleError(f"a key can't have a role above {highest.name}")
 
 

@@ -249,6 +249,12 @@ Authenticated:
     - Role: manager
     - Not currently implemented, see https://github.com/briancurtin/openvols/issues/67
 
+#### Roles
+
+A request acts with one effective role: a cookie session with its user's highest granted role, and an API key with the lesser of its own role and its user's (see [API keys](#api-keys)). Roles are ordered, `user < manager < admin < super_admin`, and each includes the ones below it. A request with no valid credentials gets a 401. A request whose role is too low gets a 403, so a client can tell "sign in" apart from "not allowed".
+
+Only a super admin can grant roles, so the first one comes from outside the API: set `OPENVOLS_API_BOOTSTRAP_ADMIN_EMAIL`, and at startup that user is created if needed and made a super admin. This is idempotent, and it works with the in-memory store, which a CLI couldn't reach. A new user gets placeholder names to change on their profile.
+
 #### Cookie sessions
 
 Authenticated requests carry a session in the `ov_session` cookie, set by `GET /api/auth/validate`. Sessions are server-side rows in Postgres: the cookie holds an opaque random token, and the database stores only its SHA-256 hash, so a database leak hands out no live sessions. A session
