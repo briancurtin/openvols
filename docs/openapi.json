@@ -150,6 +150,33 @@
         }
       }
     },
+    "/api/auth/me": {
+      "get": {
+        "summary": "Current User",
+        "description": "The authenticated user, and their highest granted role.",
+        "operationId": "current_user_api_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUser"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ]
+      }
+    },
     "/api/users": {
       "get": {
         "summary": "List Users",
@@ -1456,6 +1483,88 @@
         ],
         "title": "CreateApiKey",
         "description": "Request body to mint an API key for the logged-in user.\n\n`role` defaults to the least privilege so that a key only carries\nelevated access when it's asked for explicitly."
+      },
+      "CurrentUser": {
+        "properties": {
+          "first_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "First Name"
+          },
+          "last_name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Last Name"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "email_reminders": {
+            "type": "boolean",
+            "title": "Email Reminders"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "phone"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "phone_reminders": {
+            "type": "boolean",
+            "title": "Phone Reminders"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created"
+          },
+          "updated": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleType"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_name",
+          "last_name",
+          "email",
+          "email_reminders",
+          "phone_reminders",
+          "id",
+          "role"
+        ],
+        "title": "CurrentUser",
+        "description": "The authenticated User behind a request, with the most they can do.\n\n`role` is the user's highest granted role, so a client such as the UI can\ndecide what to offer without listing every role in the system."
       },
       "HTTPValidationError": {
         "properties": {

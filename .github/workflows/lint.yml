@@ -35,3 +35,14 @@ jobs:
 
       - name: Run ruff
         run: uv run ruff check
+
+      # pre-commit regenerates the spec locally, but nothing enforced it in CI.
+      # The frontend's generated types are checked against this file, so it
+      # must match the code for that check to mean anything.
+      - name: Check OpenAPI spec is current
+        run: |
+          uv run python ../scripts/render-openapi
+          if ! git diff --exit-code -- docs/openapi.json; then
+            echo "::error file=docs/openapi.json::Out of date with the API. Run scripts/render-openapi (or pre-commit) and commit the result."
+            exit 1
+          fi

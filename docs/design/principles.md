@@ -15,6 +15,7 @@ John Ousterhout's "A Philosophy of Software Design" is among my favorite books, 
 ## Strong boundaries
 
 * Keep the UI, application, and domain layers separate
+* UI should be strictly about presentation. As much logic as possible should be pushed to the application layer, and lower into the data layer as it makes sense.
 * Use dependency inversion to decouple logic fully from the data layer.
     * This project's public deployment of the site will use Postgres, and it will be more easily testable and changeable if we consider abstractions between the application and data layer from the start.
     * [SQLModel](https://sqlmodel.tiangolo.com/) looks nice and integrates with FastAPI, but it doesn't appear to support migrations. It might reuse alembic but it's not clear.

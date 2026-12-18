@@ -74,9 +74,12 @@ C4Context
 
 ### UI
 
-**TODO**
+The UI lives in `frontend/`: a React + TypeScript single-page app built with Vite. See [its README](../../frontend/README.md).
 
-The UI will almost certainly use React. This is an area I know very little about outside of my work on https://frtrails.org/, so it's not something I'm coming into with as much thought as the backend.
+* It speaks to the REST API only via same-origin `/api` requests. In development Vite proxies `/api` to uvicorn, so the `HttpOnly` session cookie works with no CORS configuration.
+* Request and response types are generated from [the OpenAPI spec](../openapi.json) with `openapi-typescript`, so backend model changes surface as frontend compile errors.
+* Server state is managed with TanStack Query, with all queries and mutations in one module so cache invalidation can't be forgotten by a page.
+* No business logic: approval and waitlist decisions are the registration engine's, and validation messages come from the API's 422 responses.
 
 ### REST API
 
@@ -174,6 +177,9 @@ Unauthenticated:
     the page loading an opportunity
 
 Authenticated:
+  - GET /api/auth/me
+    - Role: user
+    - The caller's user, plus `role`, their highest granted role
   - GET /api/users
     - Role: manager
   - GET /api/users/{user_id}

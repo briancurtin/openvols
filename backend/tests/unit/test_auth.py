@@ -153,6 +153,47 @@ def test_logout_twice_is_204_both_times(client, user_id):
     assert second.status_code == 204
 
 
+# ---- Current user -------------------------------------------------------------
+
+
+def test_me_returns_the_session_user(client, user_id):
+    client.get("/api/auth/validate", params={"token": "jane@example.org"})
+
+    response = client.get("/api/auth/me")
+
+    assert response.status_code == 200
+
+    me = response.json()
+
+    assert me["id"] == user_id
+    assert me["email"] == "jane@example.org"
+    assert me["role"] == models.RoleType.USER.value
+
+
+def test_me_reports_highest_granted_role(client, user_id):
+    client.get("/api/auth/validate", params={"token": "jane@example.org"})
+    client.post("/api/roles", json={"user_id": user_id, "type": models.RoleType.MANAGER.value})
+
+    response = client.get("/api/auth/me")
+
+    assert response.json()["role"] == models.RoleType.MANAGER.value
+
+
+def test_me_without_credentials_is_401(client):
+    response = client.get("/api/auth/me")
+
+    assert response.status_code == 401
+
+
+def test_me_after_logout_is_401(client, user_id):
+    client.get("/api/auth/validate", params={"token": "jane@example.org"})
+    client.post("/api/auth/logout")
+
+    response = client.get("/api/auth/me")
+
+    assert response.status_code == 401
+
+
 # ---- API keys -----------------------------------------------------------------
 
 
@@ -195,6 +236,15 @@ def test_api_key_reaches_protected_route_without_cookie(client, api_key):
     response = client.get("/api/users", headers={"Authorization": f"ApiKey {api_key['key']}"})
 
     assert response.status_code == 200
+
+
+def test_me_with_api_key(client, api_key, user_id):
+    client.cookies.clear()
+
+    response = client.get("/api/auth/me", headers={"Authorization": f"ApiKey {api_key['key']}"})
+
+    assert response.status_code == 200
+    assert response.json()["id"] == user_id
 
 
 def test_api_key_scheme_is_case_insensitive(client, api_key):

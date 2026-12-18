@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+
+import type { StoredOpportunity, StoredParticipant } from "../api/client";
+import { registrationFor, roster } from "./participants";
+
+const opportunity = { id: 1, capacity: 2 } as StoredOpportunity;
+
+function participant(overrides: Partial<StoredParticipant>): StoredParticipant {
+  return {
+    id: 1,
+    user_id: 1,
+    opportunity_id: 1,
+    approved: true,
+    cancelled: false,
+    attended: false,
+    ...overrides,
+  };
+}
+
+describe("roster", () => {
+  it("counts only active participants of this opportunity", () => {
+    const r = roster(opportunity, [
+      participant({ id: 1 }),
+      participant({ id: 2, approved: false, cancelled: true }),
+      participant({ id: 3, opportunity_id: 2 }),
+    ]);
+
+    expect(r.approved.map((p) => p.id)).toEqual([1]);
+    expect(r.waitlisted).toEqual([]);
+    expect(r.spotsLeft).toBe(1);
+  });
+
+  it("orders the waitlist first come, first served", () => {
+    const r = roster(opportunity, [
+      participant({ id: 5, approved: false, created: "2027-01-02T00:00:00Z" }),
+      participant({ id: 4, approved: false, created: "2027-01-01T00:00:00Z" }),
+    ]);
+
+    expect(r.waitlisted.map((p) => p.id)).toEqual([4, 5]);
+  });
+
+  it("never reports negative spots", () => {
+    const r = roster({ ...opportunity, capacity: 1 }, [
+      participant({ id: 1 }),
+      participant({ id: 2 }),
+    ]);
+
+    expect(r.spotsLeft).toBe(0);
+  });
+});
+
+describe("registrationFor", () => {
+  it("ignores cancelled registrations", () => {
+    const rows = [participant({ id: 1, approved: false, cancelled: true })];
+
+    expect(registrationFor(rows, 1, 1)).toBeUndefined();
+  });
+
+  it("finds the user's active registration", () => {
+    const rows = [participant({ id: 1, user_id: 2 }), participant({ id: 2, user_id: 1 })];
+
+    expect(registrationFor(rows, 1, 1)?.id).toBe(2);
+  });
+});
