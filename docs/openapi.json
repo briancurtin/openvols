@@ -1095,7 +1095,15 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ]
       },
       "post": {
         "summary": "Create Participant",
@@ -1776,6 +1784,14 @@
       },
       "ListStoredParticipants": {
         "properties": {
+          "counts": {
+            "items": {
+              "$ref": "#/components/schemas/ParticipantCount"
+            },
+            "type": "array",
+            "title": "Counts",
+            "default": []
+          },
           "participants": {
             "items": {
               "$ref": "#/components/schemas/StoredParticipant"
@@ -1786,7 +1802,8 @@
           }
         },
         "type": "object",
-        "title": "ListStoredParticipants"
+        "title": "ListStoredParticipants",
+        "description": "Participation as the caller may see it. Everyone gets `counts`, enough to\nshow spots left; `participants` is empty for anonymous callers, a user's\nown rows for a user, and every row for a manager.\n\nOne shape for every caller, rather than one per role, keeps the OpenAPI\nspec and the generated client free of a union to narrow."
       },
       "ListStoredRoles": {
         "properties": {
@@ -2001,6 +2018,30 @@
         ],
         "title": "Participant",
         "description": "A Participant is a User who has registered for an Opportunity.\n\n* `approved` participants were either auto-approved by the registration engine,\n  or were manually approved by a manager.\n* `cancelled` is generally set by the user, changing their intent to participate.\n  Updates to `cancelled` trigger registration to see if any approved=false users\n  should be approved to fill the opportunity's capacity.\n* `attended` tracks whether or not the participant actually attended the opportunity."
+      },
+      "ParticipantCount": {
+        "properties": {
+          "opportunity_id": {
+            "type": "integer",
+            "title": "Opportunity Id"
+          },
+          "approved": {
+            "type": "integer",
+            "title": "Approved"
+          },
+          "waitlisted": {
+            "type": "integer",
+            "title": "Waitlisted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "opportunity_id",
+          "approved",
+          "waitlisted"
+        ],
+        "title": "ParticipantCount",
+        "description": "How many people are registered for an Opportunity, without saying who.\n\nCancelled participants count toward neither. This is the only view of\nparticipation that anonymous visitors get, enough to show spots left."
       },
       "RegisterParticipant": {
         "properties": {

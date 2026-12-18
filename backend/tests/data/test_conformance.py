@@ -88,6 +88,59 @@ async def _make_opportunity(store, capacity: int) -> models.StoredOpportunity:
 # ---- Registration engine ------------------------------------------------------
 
 
+async def test_counts_separate_approved_and_waitlisted(store):
+    opportunity = await _make_opportunity(store, capacity=1)
+    first = await store.users.create(_user("first@example.org"))
+    second = await store.users.create(_user("second@example.org"))
+    third = await store.users.create(_user("third@example.org"))
+
+    await store.participants.register(first.id, opportunity.id)
+    await store.participants.register(second.id, opportunity.id)
+    cancelled = await store.participants.register(third.id, opportunity.id)
+    await store.participants.cancel(cancelled.id)
+
+    assert await store.participants.counts() == [
+        models.ParticipantCount(opportunity_id=opportunity.id, approved=1, waitlisted=1)
+    ]
+
+
+async def test_counts_leave_out_opportunities_without_active_participants(store):
+    opportunity = await _make_opportunity(store, capacity=1)
+    user = await store.users.create(_user("only@example.org"))
+    participant = await store.participants.register(user.id, opportunity.id)
+
+    await store.participants.cancel(participant.id)
+
+    assert await store.participants.counts() == []
+
+
+async def test_counts_are_per_opportunity(store):
+    first = await _make_opportunity(store, capacity=5)
+    second = await store.opportunities.create(
+        _opportunity(first.location_id, first.contact_id, capacity=5)
+    )
+    user = await store.users.create(_user("both@example.org"))
+
+    await store.participants.register(user.id, first.id)
+    await store.participants.register(user.id, second.id)
+
+    counts = await store.participants.counts()
+
+    assert [c.opportunity_id for c in counts] == sorted([first.id, second.id])
+    assert all(c.approved == 1 and c.waitlisted == 0 for c in counts)
+
+
+async def test_list_for_user_returns_only_their_participants(store):
+    opportunity = await _make_opportunity(store, capacity=5)
+    mine = await store.users.create(_user("mine@example.org"))
+    theirs = await store.users.create(_user("theirs@example.org"))
+
+    registered = await store.participants.register(mine.id, opportunity.id)
+    await store.participants.register(theirs.id, opportunity.id)
+
+    assert [p.id for p in await store.participants.list_for_user(mine.id)] == [registered.id]
+
+
 async def test_registration_respects_capacity_and_waitlists(store):
     opportunity = await _make_opportunity(store, capacity=1)
     first = await store.users.create(_user("first@example.org"))

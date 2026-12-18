@@ -30,8 +30,10 @@ __all__ = (
     "Authenticated",
     "AuthenticatedDependency",
     "ManagerDependency",
+    "OptionalAuthenticatedDependency",
     "SuperAdminDependency",
     "clear_session_cookie",
+    "optional_authentication",
     "require_authentication",
     "require_role",
     "require_session_authentication",
@@ -207,6 +209,42 @@ async def require_authentication(
 
 
 AuthenticatedDependency = typing.Annotated[Authenticated, fastapi.Depends(require_authentication)]
+
+
+async def optional_authentication(
+    request: fastapi.Request,
+    store: dependencies.StoreDependency,
+    credentials: typing.Annotated[
+        fastapi.security.HTTPAuthorizationCredentials | None,
+        fastapi.Security(_api_key_header),
+    ] = None,
+    token: typing.Annotated[str | None, fastapi.Security(_session_cookie)] = None,
+) -> Authenticated | None:
+    """
+    For public routes that show more to whoever is signed in: None when the
+    request is anonymous.
+
+    An Authorization header is still held to require_authentication's rule
+    -- a broken key is a 401, not silently anonymous -- but a cookie whose
+    session has expired or been revoked is treated as no cookie. A browser
+    can hold a stale cookie through no fault of its own, and a public page
+    shouldn't fail for it.
+    """
+    if "authorization" in request.headers:
+        return await require_authentication(request, store, credentials, token)
+
+    if token is None:
+        return None
+
+    try:
+        return await require_session_authentication(store, token)
+    except fastapi.HTTPException:
+        return None
+
+
+OptionalAuthenticatedDependency = typing.Annotated[
+    Authenticated | None, fastapi.Depends(optional_authentication)
+]
 
 
 def require_role(

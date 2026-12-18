@@ -1,18 +1,40 @@
 /**
- * Read-only views over participant rows, for display.
+ * Read-only views over participation, for display.
  *
  * Approval and waitlist decisions are made by the backend's registration
  * engine; these only count what it decided.
  */
-import type { StoredOpportunity, StoredParticipant } from "../api/client";
+import type { ParticipantCount, StoredOpportunity, StoredParticipant } from "../api/client";
+
+export type Availability = {
+  approved: number;
+  waitlisted: number;
+  spotsLeft: number;
+};
+
+/** How full an opportunity is, from the counts every visitor can see. */
+export function availability(
+  opportunity: StoredOpportunity,
+  counts: ParticipantCount[],
+): Availability {
+  // The API leaves out opportunities nobody is registered for.
+  const count = counts.find((c) => c.opportunity_id === opportunity.id);
+  const approved = count?.approved ?? 0;
+
+  return {
+    approved,
+    waitlisted: count?.waitlisted ?? 0,
+    spotsLeft: Math.max(0, opportunity.capacity - approved),
+  };
+}
 
 export type Roster = {
   approved: StoredParticipant[];
   /** Waitlisted participants in FIFO order: the next to be promoted is first. */
   waitlisted: StoredParticipant[];
-  spotsLeft: number;
 };
 
+/** Who is registered for an opportunity. Needs every row, so it's for managers. */
 export function roster(
   opportunity: StoredOpportunity,
   participants: StoredParticipant[],
@@ -20,13 +42,10 @@ export function roster(
   const active = participants.filter(
     (p) => p.opportunity_id === opportunity.id && !p.cancelled,
   );
-  const approved = active.filter((p) => p.approved);
-  const waitlisted = active.filter((p) => !p.approved).sort(byRegistration);
 
   return {
-    approved,
-    waitlisted,
-    spotsLeft: Math.max(0, opportunity.capacity - approved.length),
+    approved: active.filter((p) => p.approved),
+    waitlisted: active.filter((p) => !p.approved).sort(byRegistration),
   };
 }
 

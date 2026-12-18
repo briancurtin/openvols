@@ -368,12 +368,40 @@ async def create_participant(
 
 
 class ListStoredParticipants(pydantic.BaseModel):
+    """
+    Participation as the caller may see it. Everyone gets `counts`, enough to
+    show spots left; `participants` is empty for anonymous callers, a user's
+    own rows for a user, and every row for a manager.
+
+    One shape for every caller, rather than one per role, keeps the OpenAPI
+    spec and the generated client free of a union to narrow.
+    """
+
+    counts: list[openvols.models.ParticipantCount] = []
     participants: list[openvols.models.StoredParticipant] = []
 
 
+async def _visible_participants(
+    authenticated: auth.Authenticated | None, store: data.Store
+) -> list[openvols.models.StoredParticipant]:
+    if authenticated is None:
+        return []
+
+    if authenticated.role.includes(openvols.models.RoleType.MANAGER):
+        return await store.participants.list()
+
+    return await store.participants.list_for_user(authenticated.user_id)
+
+
 @app.get("/api/participants", response_model=ListStoredParticipants)
-async def list_participants(store: dependencies.StoreDependency):
-    return ListStoredParticipants(participants=await store.participants.list())
+async def list_participants(
+    authenticated: auth.OptionalAuthenticatedDependency, store: dependencies.StoreDependency
+):
+    async with asyncio.TaskGroup() as tg:
+        counts = tg.create_task(store.participants.counts())
+        participants = tg.create_task(_visible_participants(authenticated, store))
+
+    return ListStoredParticipants(counts=counts.result(), participants=participants.result())
 
 
 @app.get("/api/participants/{participant_id}", response_model=openvols.models.StoredParticipant)

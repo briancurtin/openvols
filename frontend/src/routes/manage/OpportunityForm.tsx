@@ -270,7 +270,7 @@ function Roster({ opportunity }: { opportunity: StoredOpportunity }) {
     return null;
   }
 
-  const r = roster(opportunity, participants.data);
+  const r = roster(opportunity, participants.data.participants);
   const name = (userId: number) => {
     const user = users.data?.find((u) => u.id === userId);
 

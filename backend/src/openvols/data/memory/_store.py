@@ -216,6 +216,28 @@ class _ParticipantRepository:
     async def list(self) -> builtins.list[models.StoredParticipant]:
         return list(self._items.values())
 
+    async def list_for_user(self, user_id: int) -> builtins.list[models.StoredParticipant]:
+        return [p for p in self._items.values() if p.user_id == user_id]
+
+    async def counts(self) -> builtins.list[models.ParticipantCount]:
+        counts: dict[int, models.ParticipantCount] = {}
+
+        for p in self._items.values():
+            if p.cancelled:
+                continue
+
+            count = counts.setdefault(
+                p.opportunity_id,
+                models.ParticipantCount(opportunity_id=p.opportunity_id, approved=0, waitlisted=0),
+            )
+
+            if p.approved:
+                count.approved += 1
+            else:
+                count.waitlisted += 1
+
+        return [counts[id] for id in sorted(counts)]
+
     async def update(self, id: int, item: models.Participant) -> models.StoredParticipant:
         existing = await self.get(id)
         updated = models.StoredParticipant(

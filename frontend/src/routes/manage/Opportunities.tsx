@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useLocations, useOpportunities, useParticipants } from "../../api/queries";
 import { ErrorMessage } from "../../components/forms";
 import { formatRange } from "../../lib/dates";
-import { roster } from "../../lib/participants";
+import { availability } from "../../lib/participants";
 import { ManageTabs } from "./ManageTabs";
 
 export function ManageOpportunities() {
@@ -37,7 +37,9 @@ export function ManageOpportunities() {
             {[...opportunities.data]
               .sort((a, b) => b.start.localeCompare(a.start))
               .map((o) => {
-                const r = participants.data ? roster(o, participants.data) : undefined;
+                const a = participants.data
+                  ? availability(o, participants.data.counts)
+                  : undefined;
                 const location = locations.data?.find((l) => l.id === o.location_id);
 
                 return (
@@ -48,8 +50,8 @@ export function ManageOpportunities() {
                     <td>{formatRange(o.start, o.end)}</td>
                     <td>{location?.name ?? "—"}</td>
                     <td>
-                      {r ? `${r.approved.length}/${o.capacity}` : "—"}
-                      {r && r.waitlisted.length > 0 && ` (+${r.waitlisted.length} waiting)`}
+                      {a ? `${a.approved}/${o.capacity}` : "—"}
+                      {a && a.waitlisted > 0 && ` (+${a.waitlisted} waiting)`}
                     </td>
                     <td>
                       {[
